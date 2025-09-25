@@ -7,7 +7,9 @@
 
 // Claude Sonnet 4 pricing (per million tokens)
 const SONNET_4_INPUT_PRICE = 3.00;     // $3.00/MTok
-const SONNET_4_CACHE_PRICE = 0.30;     // $0.30/MTok (90% discount)
+const SONNET_4_CACHE_READ_PRICE = 0.30;     // $0.30/MTok (90% discount for reads)
+const SONNET_4_CACHE_WRITE_5M_PRICE = 3.75;  // $3.75/MTok (1.25x base for 5m TTL writes)
+// const SONNET_4_CACHE_WRITE_1H_PRICE = 6.00;  // $6.00/MTok (2x base for 1h TTL writes - kept for reference
 const SONNET_4_OUTPUT_PRICE = 15.00;   // $15.00/MTok
 
 interface SessionTokens {
@@ -165,11 +167,11 @@ export class TokenEconomics {
     }
 
     // Calculate real costs in USD with correct split:
-    // - Cache creations are a subset of current input and should be billed at cache price, not added to fresh again
+    // - Cache creations are a subset of current input and should be billed at cache write price
     const freshNonCacheInputTokens = Math.max(0, requestInputTokens - cacheCreateTokens);
     const freshNonCacheCost = (freshNonCacheInputTokens / 1_000_000) * SONNET_4_INPUT_PRICE;
-    const cacheReadCost = (cacheReadTokens / 1_000_000) * SONNET_4_CACHE_PRICE;
-    const cacheCreateCost = (cacheCreateTokens / 1_000_000) * SONNET_4_CACHE_PRICE;
+    const cacheReadCost = (cacheReadTokens / 1_000_000) * SONNET_4_CACHE_READ_PRICE;
+    const cacheCreateCost = (cacheCreateTokens / 1_000_000) * SONNET_4_CACHE_WRITE_5M_PRICE;  // Using 5m TTL price
     const outputCost = (requestOutputTokens / 1_000_000) * SONNET_4_OUTPUT_PRICE;
     const totalCostWithCache = freshNonCacheCost + cacheReadCost + cacheCreateCost + outputCost;
 
@@ -300,22 +302,32 @@ export class TokenEconomics {
     const th = metrics.thread;
 
     const promptFresh = request.inputTokens;
-    const promptCached = request.cachedTokens;
     const promptContextTokens = request.conversationTokens; // matches usage.promptTokens (full context)
     const completionTokens = request.outputTokens;
-    const usageTotalTokens = request.totalTokens; // matches usage.totalTokens
-    const cachedPctOfPrompt = promptContextTokens > 0 ? Math.round((promptCached / promptContextTokens) * 100) : 0;
+    const cachedPctOfPrompt = promptContextTokens > 0 ? Math.round((request.cachedTokens / promptContextTokens) * 100) : 0;
+
+    // Extract cache write tokens from metrics
+    const cacheWrites = metrics.cacheCreateTokens || 0;
+    const cacheReads = metrics.cacheReadTokens || 0;
 
     const prefix = th?.id ? `🧵 Thread ${th.id}: ` : 'Run: ';
 
+    // Line 1: Context and generation
     console.log(
       `${prefix}` +
-      `prompt ${promptContextTokens.toLocaleString()} | completion ${completionTokens.toLocaleString()} | total ${usageTotalTokens.toLocaleString()}`
+      `context ${promptContextTokens.toLocaleString()} tokens | generated ${completionTokens.toLocaleString()} tokens`
     );
 
+    // Line 2: Cache breakdown
     console.log(
       `${prefix}` +
-      `cached ${promptCached.toLocaleString()} (${cachedPctOfPrompt}% of prompt) | fresh ${promptFresh.toLocaleString()}`
+      `├─ cached ${cacheReads.toLocaleString()} (${cachedPctOfPrompt}%) | fresh ${promptFresh.toLocaleString()} | cache writes ${cacheWrites.toLocaleString()}`
+    );
+
+    // Line 3: Cost analysis
+    console.log(
+      `${prefix}` +
+      `└─ cost $${request.actualCostUSD.toFixed(4)} | saved $${request.costSavingsUSD.toFixed(4)} (${request.costReductionPercent}% reduction)`
     );
   }
 

@@ -63,7 +63,7 @@ These aren't missing features—they're philosophical commitments to simplicity 
 
 ## Caching architecture
 - Provider‑level prompt caching (Anthropic): caches static context at 90% cost discount and 2‑3x speed improvement.
-- Three‑tier strategy: tools (1h TTL) → system prompts (1h TTL for stable, fresh for dynamic) → conversation history (5m TTL).
+- Three‑tier strategy: tools (5m TTL) → system prompts (5m TTL for stable, fresh for dynamic) → conversation history (5m TTL).
 - Tool order determinism: consistent schema ordering with cache breakpoint on final tool to cache entire toolset.
 - System prompt split: stable instructions cached across sessions; only date/context marked fresh.
 - History breakpoints: dynamic cache markers on conversation state, maintained across multi‑step agent loops.

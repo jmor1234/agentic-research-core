@@ -16,11 +16,11 @@ app/api/chat/
 │                               # - Iterative/parallel research guidance
 │                               # - Decision/stop criteria, source quality heuristics
 │                               # - Response style and citation expectations
-│                               # - Split architecture: stable instructions (cached 1h) + dynamic context (fresh)
+│                               # - Split architecture: stable instructions (cached 5m) + dynamic context (fresh)
 │
 ├── lib/
 │   ├── cacheManager.ts         # Three-tier Anthropic caching orchestration
-│   │                           # - Tool schema caching with 1h TTL
+│   │                           # - Tool schema caching with 5m TTL
 │   │                           # - System prompt split (stable cached/dynamic fresh)
 │   │                           # - Conversation history caching with 5m TTL
 │   │                           # - Cache breakpoint management for multi-step loops
