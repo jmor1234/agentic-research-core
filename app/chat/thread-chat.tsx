@@ -20,7 +20,7 @@ import { MessageRenderer } from "./components/message-renderer";
 import { canonicalizeUrlForDedupe } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, ChevronUp, ArrowRight } from "lucide-react";
-import { saveThread, loadThread } from "@/lib/thread-store";
+import { saveThread, loadThread, createThread } from "@/lib/thread-store";
 import { ResearchProgress } from "@/components/research-progress";
 import { ExtractionProgress } from "@/components/extraction-progress";
 import type {
@@ -482,6 +482,11 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
     }
   }, [messages, sendMessage, stop]);
 
+  const handleNewThread = useCallback(async () => {
+    const newThreadId = await createThread();
+    router.push(`/chat/${newThreadId}`);
+  }, [router]);
+
   // Parse 413 errors to extract context information and set warning
   useEffect(() => {
     if (error && error.message) {
@@ -766,7 +771,7 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
                 </p>
               </div>
               <Button
-                onClick={() => router.push('/chat')}
+                onClick={handleNewThread}
                 size="sm"
                 variant="outline"
                 className={`
