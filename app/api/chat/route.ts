@@ -24,9 +24,6 @@ export const maxDuration = 300;
 export async function POST(req: Request) {
   const { messages, id }: { messages: UIMessage[]; id?: string } = await req.json();
 
-  // Debug: Log what messages we actually received
-  console.log(`\n[DEBUG] Received ${messages.length} messages in request`);
-
   // Initialize services
   const enableLogging = process.env.ENABLE_DETAILED_TRACE_LOGGING === 'true';
   const logger = new TraceLogger();

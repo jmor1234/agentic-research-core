@@ -4,10 +4,12 @@ app/api/chat/
 │
 ├── route.ts                    # Main API route (POST) - CLEAN ORCHESTRATION
 │                               # - Initializes services (Logger, CacheManager, TokenEconomics)
+│                               # - **Checks persistent context limits**: Blocks at 100k tokens with 413 response
 │                               # - Prepares cached components via CacheManager
-│                               # - Creates stream callbacks via dependency injection
+│                               # - Creates stream callbacks via dependency injection (includes hasToolsRef for tracking)
 │                               # - **Wraps streamText with createUIMessageStream for progress streaming**
 │                               # - **Injects stream writer into TraceLogger for tool progress emissions**
+│                               # - **Emits context warning** if thread approaching limits (70k/85k/95k)
 │                               # - Configures streamText with tools and Anthropic options
 │                               # - Receives `{ id, messages }`; uses `id` as threadId for per-thread accounting
 │                               # - Returns createUIMessageStreamResponse({ stream })
@@ -26,10 +28,12 @@ app/api/chat/
 │   │                           # - Cache breakpoint management for multi-step loops
 │   ├── tokenEconomics.ts       # Session/thread token tracking and cost analysis
 │   │                           # - Singleton pattern for session persistence
+│   │                           # - **Primary agent token tracking**: Uses anthropic.usage.input_tokens (excludes tool internals)
+│   │                           # - **Persistent context detection**: Settled context algorithm tracks true conversation size
+│   │                           # - **Warning thresholds**: 70k/85k/95k (progressive alerts), 100k (hard block)
 │   │                           # - Real-time USD cost calculations with cache discounts
 │   │                           # - Cache efficiency metrics (multiplier, true efficiency)
-│   │                           # - Provider metadata preferred for cache counts; fallback to usage only if needed
-│   │                           # - Console output: single concise line per run (thread totals + this-run cost)
+│   │                           # - Console output: 4-line format (context | persistent | cache | cost)
 │   ├── streamCallbacks.ts      # Stream event handlers with dependency injection
 │   │                           # - onFinish: cache metrics and final response (per-thread + per-run)
 │   │                           # - onError/onAbort: proper log finalization
@@ -42,6 +46,7 @@ app/api/chat/
 │   │                           #   • Research: emitSessionProgress, emitObjectiveProgress, emitPhaseProgress
 │   │                           #   • Extraction: emitExtractionSession, emitExtractionUrl
 │   │                           #   • Tools: emitToolStatus for think/memory tools
+│   │                           #   • Context: emitContextWarning for persistent context alerts
 │   │                           #   • Operations: emitOperation, emitSearchProgress, emitError
 │   │                           #   • Collections: emitCollectionUpdate(id, { kind, action, total?, items })
 │   │                           #   • Sources: emitSources(objectiveId?, { items }) for curated Sources tab

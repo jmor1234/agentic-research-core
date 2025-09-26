@@ -93,9 +93,13 @@ Each tool solves a specific cognitive limitation while preserving the primary ag
 - Phase summaries include duration and compact stats.
 - Never log raw long content; sample sparsely; prefer counts and sizes.
 - Real‑time cache performance metrics: efficiency percentages, cost savings in USD, session‑level and thread‑level accumulation.
-- Token economics visibility: concise console summary per run:
-  - `Thread <id>: <cumulative tokens> | <cached now> (<% now>) | run $<cost> (saved $<run> <run%>) | thread $<total> (saved $<total> <total%>)`.
-- No per‑step token prints in console; only the single concise thread line.
+- Token economics visibility: 4-line console output per run:
+  - Line 1: Total context and generation tokens
+  - Line 2: **Persistent context tracking** with settled status (✓ settled | tools active, not updated)
+  - Line 3: Cache breakdown (reads, fresh input, writes)
+  - Line 4: Cost analysis with savings
+- **Persistent context warnings**: Progressive alerts at 70k/85k/95k tokens; hard block at 100k to prevent runaway costs.
+- Primary agent tracking: Uses `anthropic.usage.input_tokens` (excludes tool internal LLM calls) for accurate conversation size.
 
 ## UX principles
 - Lead with the direct answer; support with minimal citations.

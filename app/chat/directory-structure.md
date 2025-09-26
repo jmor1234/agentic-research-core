@@ -23,6 +23,7 @@ app/chat/
 │                               # - useChat() from AI SDK UI (streaming state machine)
 │                               # - onData callback handles research progress data parts
 │                               # - ResearchState management (session/objectives/phases/collections/sources)
+│                               # - **Context warning handling**: Progressive banners at 70k/85k/95k, blocking UI at 100k
 │                               # - useMessageVisibility(): latest user→assistant pair focus
 │                               # - Message editing & branching (user + assistant)
 │                               # - Saves UIMessage[] snapshots to Dexie on completion
@@ -79,6 +80,7 @@ lib/
 │                               # - Research types: ResearchSessionData, ResearchObjectiveData, ResearchPhaseData
 │                               # - Extraction types: ExtractionSessionData, ExtractionUrlData
 │                               # - Tool status types: ToolStatusData for simple tools
+│                               # - **Context warning type**: ContextWarningData for persistent context alerts
 │                               # - Transient types: ResearchOperationData, SearchProgressData, ResearchErrorData
 │                               # - ResearchUIMessage type with complete data part schemas
 │                               # - ResearchState for comprehensive frontend state management

@@ -177,19 +177,6 @@ export class TokenEconomics {
     let cacheReadTokens = 0;
     let cacheCreateTokens = 0;
 
-    // Debug: Log what we receive from the API
-    console.log('[TokenEconomics DEBUG] API Response:', {
-      'totalUsage.inputTokens': event.totalUsage?.inputTokens,
-      'anthropic.usage.input_tokens': anthropicUsage?.input_tokens,
-      'using (primary agent)': requestInputTokens,
-      outputTokens: requestOutputTokens,
-    });
-
-    // Deep log the anthropic usage object
-    if (anthropicUsage) {
-      console.log('[TokenEconomics DEBUG] Anthropic usage object:', JSON.stringify(anthropicUsage, null, 2));
-    }
-
     if (anthropicUsage) {
       // Prefer the detailed usage object with snake_case from Anthropic API (PRIMARY AGENT)
       cacheReadTokens = anthropicUsage.cache_read_input_tokens || 0;
@@ -204,14 +191,6 @@ export class TokenEconomics {
       cacheReadTokens = event.totalUsage?.cachedInputTokens || 0;
       cacheCreateTokens = 0;
     }
-
-    // Debug: Log what we extracted
-    console.log('[TokenEconomics DEBUG] Extracted cache tokens:', {
-      cacheReadTokens,
-      cacheCreateTokens,
-      'totalUsage.cachedInputTokens (aggregate)': event.totalUsage?.cachedInputTokens,
-      'using primary agent only': cacheReadTokens
-    });
 
     // Calculate real costs in USD with correct split:
     // - Cache creations are a subset of current input and should be billed at cache write price

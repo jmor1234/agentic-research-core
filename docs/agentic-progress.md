@@ -26,6 +26,7 @@ The UI stream can carry "data-*" parts beyond text/reasoning. For research, each
     - `fetched { ok, total }`, `highSignal { ok, total }`, `analyzed { current, total }`, `consolidated { current, total }`.
 - Transient helpers: `data-research-operation`, `data-search-progress`, `data-research-error`.
 - Tool status (transient): `data-tool-status` for think/memory tools — `{ toolName, action, timestamp }`.
+- Context warnings: `data-context-warning` for persistent context tracking — `{ level, persistentTokens, message, timestamp }`.
 
 Collections, curated sources, and claim spans:
 - `data-research-collection` (persistent list updates): `{ id, kind, action, total?, items[] }`
@@ -64,10 +65,15 @@ Key files:
 
 ### Token & cost visibility (console)
 
-- The backend prints one concise line per run (no per-step token logs):
-  - `Thread <id>: <cumulative tokens> | <cached now> (<% now>) | run $<cost> (saved $<run> <run%>) | thread $<total> (saved $<total> <total%>)`.
-- Thread id comes from the request `id` sent by `useChat()`; the backend aggregates cumulative thread totals and shows the current run’s cached context snapshot.
-- Cached token counts prefer Anthropic provider metadata (`cache_read_input_tokens`, `cache_creation_input_tokens`); fallback to `cachedInputTokens` only if metadata is unavailable, avoiding double counting.
+- The backend prints 4 lines per run:
+  - Line 1: Total context and generation tokens
+  - Line 2: **Persistent context** with settled status (✓ settled | tools active, not updated)
+  - Line 3: Cache breakdown (reads, fresh input, writes)
+  - Line 4: Cost analysis with savings
+- Thread id comes from the request `id` sent by `useChat()`; the backend aggregates cumulative thread totals.
+- **Primary agent tracking**: Uses `anthropic.usage.input_tokens` (excludes tool internal LLM calls) for accurate conversation size.
+- **Settled context detection**: Persistent context freezes during tool use, updates when settled (no tools).
+- Cached token counts prefer Anthropic provider metadata (`cache_read_input_tokens`, `cache_creation_input_tokens`); fallback to `cachedInputTokens` only if metadata is unavailable.
 
 ## Transport (what actually streams)
 
