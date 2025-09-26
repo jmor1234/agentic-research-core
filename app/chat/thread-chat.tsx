@@ -35,6 +35,7 @@ import type {
 } from "@/lib/streaming-types";
 import { Sources, SourcesTrigger, SourcesContent, SourceList } from "@/components/ai-elements/sources";
 import { ToolStatus } from "@/components/ai-elements/tool-status";
+import { ErrorBanner } from "@/components/error-banner";
 
 function useMessageVisibility(messages: UIMessage[]) {
   const [showPreviousMessages, setShowPreviousMessages] = useState(false);
@@ -361,6 +362,7 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
   } = useMessageVisibility(messages as UIMessage[]);
 
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [dismissedError, setDismissedError] = useState(false);
   const canEdit = status === 'ready';
 
   const handleStartEdit = useCallback((messageId: string) => {
@@ -415,9 +417,32 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
     setEditingMessageId(null);
   }, []);
 
-  // Reset research state when a new message starts
+  const handleRetry = useCallback(() => {
+    setDismissedError(false);
+    const lastUserMessage = [...messages].reverse().find(m => m.role === 'user');
+    if (lastUserMessage) {
+      const textParts = lastUserMessage.parts?.filter(p => p.type === 'text') || [];
+      const text = textParts.map(p => p.text || '').join('').trim();
+      const fileParts = lastUserMessage.parts?.filter(p => p.type === 'file') || [];
+
+      stop();
+
+      if (text && fileParts.length > 0) {
+        sendMessage({
+          text,
+          files: fileParts as import('ai').FileUIPart[]
+        });
+      } else if (text) {
+        sendMessage({ text });
+      } else if (fileParts.length > 0) {
+        sendMessage({ files: fileParts as import('ai').FileUIPart[] });
+      }
+    }
+  }, [messages, sendMessage, stop]);
+
   useEffect(() => {
     if (status === 'streaming') {
+      setDismissedError(false);
       setResearchState({
         session: null,
         objectives: {},
@@ -634,9 +659,13 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
         />
       )}
 
-      {error ? (
-        <div className="p-2 text-center text-xs text-red-600">{error.message}</div>
-      ) : null}
+      {error && !dismissedError && (
+        <ErrorBanner
+          error={error}
+          onRetry={handleRetry}
+          onDismiss={() => setDismissedError(true)}
+        />
+      )}
     </div>
   );
 }
