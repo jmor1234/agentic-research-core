@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import type { UIMessage } from "ai";
+import { useRouter } from "next/navigation";
 import {
   Conversation,
   ConversationContent,
@@ -30,6 +31,7 @@ import type {
   ResearchOperationData,
   SearchProgressData,
   ResearchErrorData,
+  ContextWarningData,
 } from "@/lib/streaming-types";
 import { Sources, SourcesTrigger, SourcesContent, SourceList } from "@/components/ai-elements/sources";
 import { ToolStatus } from "@/components/ai-elements/tool-status";
@@ -71,6 +73,12 @@ function useMessageVisibility(messages: UIMessage[]) {
 }
 
 export function ThreadChat({ threadId, initialMessages }: { threadId: string; initialMessages: UIMessage[] }) {
+  const router = useRouter();
+
+  // Context warning state
+  const [contextWarning, setContextWarning] = useState<ContextWarningData | null>(null);
+  const [estimatedTokens, setEstimatedTokens] = useState(0);
+
   // Research progress state
   const [researchState, setResearchState] = useState<ResearchState>({
     session: null,
@@ -97,6 +105,12 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
   const planningExitRef = useRef<number | null>(null);
   const planningRemoveRef = useRef<number | null>(null);
   const planningShowDelayRef = useRef<number | null>(null);
+
+  // Simple token estimation
+  const estimateTokens = (text: string): number => {
+    // Rough estimate: ~4 characters per token
+    return Math.ceil(text.length / 4);
+  };
 
   // Compute when to show planning: streaming but no explicit tool status or progress UIs
 
@@ -154,6 +168,9 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
             ...prev,
             searchProgress: data as SearchProgressData,
           }));
+          break;
+        case 'data-context-warning':
+          setContextWarning(data as ContextWarningData);
           break;
         case 'data-research-error':
           setResearchState((prev) => ({
@@ -274,6 +291,16 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
       }
     },
   });
+
+  // Track cumulative tokens
+  useEffect(() => {
+    const total = messages.reduce((acc, msg) => {
+      const textParts = msg.parts?.filter(p => p.type === 'text') || [];
+      const text = textParts.map(p => p.text || '').join('');
+      return acc + estimateTokens(text);
+    }, 3000); // Start with system/tools estimate
+    setEstimatedTokens(total);
+  }, [messages]);
 
   // Compute planning indicator after status is defined
   useEffect(() => {
@@ -422,6 +449,33 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
 
   return (
     <div className="flex flex-1 min-h-0 flex-col">
+      {/* Context warning banner */}
+      {contextWarning && (
+        <div className={`px-4 py-2 mb-2 rounded-md mx-4 md:mx-6 ${
+          contextWarning.level === 'critical' ? 'bg-red-100 text-red-900 dark:bg-red-900/20 dark:text-red-400' :
+          contextWarning.level === 'warning' ? 'bg-orange-100 text-orange-900 dark:bg-orange-900/20 dark:text-orange-400' :
+          'bg-yellow-100 text-yellow-900 dark:bg-yellow-900/20 dark:text-yellow-400'
+        }`}>
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium">{contextWarning.message}</span>
+            <span className="text-xs">
+              {Math.round(contextWarning.persistentTokens / 1000)}k tokens
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Context limit reached blocking UI */}
+      {estimatedTokens > 100000 && (
+        <div className="p-4 bg-red-50 dark:bg-red-900/20 text-red-900 dark:text-red-400 text-center mx-4 md:mx-6 rounded-md mb-2">
+          <p className="font-medium">Context limit reached</p>
+          <p className="text-sm mt-1">Please start a new thread to continue.</p>
+          <Button onClick={() => router.push('/chat')} className="mt-2" size="sm">
+            Start New Thread
+          </Button>
+        </div>
+      )}
+
       <Conversation className={`mx-auto w-full ${emptyState ? "max-w-[840px]" : "max-w-[840px]"} flex-1 min-h-0 px-4 md:px-6`}>
         <ConversationContent>
           {messages.length === 0 ? (

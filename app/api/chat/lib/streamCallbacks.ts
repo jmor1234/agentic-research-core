@@ -50,13 +50,14 @@ interface StreamCallbackDeps {
   cache: CacheManager;
   stepIndexRef: { current: number };
   threadId?: string;
+  hasToolsRef: { current: boolean };  // Track tool usage
 }
 
 /**
  * Creates all streaming event callbacks with proper dependency injection
  */
 export function createStreamCallbacks(deps: StreamCallbackDeps) {
-  const { logger, economics, cache, stepIndexRef, threadId } = deps;
+  const { logger, economics, cache, stepIndexRef, threadId, hasToolsRef } = deps;
 
   return {
     /**
@@ -74,6 +75,11 @@ export function createStreamCallbacks(deps: StreamCallbackDeps) {
       });
 
       // Per-step token console output removed for cleaner logs
+
+      // Track if tools were used
+      if (step.toolCalls.length > 0) {
+        hasToolsRef.current = true;
+      }
 
       // Capture planning thoughts from thinkTool calls
       const thinkCall = step.toolCalls.find((tc) => tc.toolName === 'thinkTool') as unknown as { args?: { thought?: string } } | undefined;
@@ -101,8 +107,13 @@ export function createStreamCallbacks(deps: StreamCallbackDeps) {
      * Handles stream completion with metrics and logging
      */
     onFinish: async (event: FinishEvent) => {
-      // Calculate and log cache metrics
-      const metrics = economics.updateFromEvent(event as EventWithMetadata, { threadId });
+      // Calculate and log cache metrics with tool usage flag
+      const metrics = economics.updateFromEvent(event as EventWithMetadata, {
+        threadId,
+        hasTools: hasToolsRef.current
+      });
+      // Reset for next request
+      hasToolsRef.current = false;
       economics.formatConsoleOutput(metrics);
 
       // Log cache performance to trace

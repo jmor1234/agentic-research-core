@@ -462,6 +462,22 @@ export class TraceLogger {
 
     // emitClaimSpans removed to reduce token usage
 
+    // Emit context warning for persistent context tracking
+    emitContextWarning(data: {
+        level: 'notice' | 'warning' | 'critical';
+        persistentTokens: number;
+        message: string;
+    }): void {
+        if (!this.streamWriter) return;
+        this.streamWriter.write({
+            type: 'data-context-warning',
+            data: {
+                ...data,
+                timestamp: Date.now(),
+            }
+        });
+    }
+
     async finalizeAndWriteLog(finalError?: unknown): Promise<void> {
         if (!this.isEnabled) return;
 

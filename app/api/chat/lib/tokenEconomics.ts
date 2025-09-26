@@ -35,6 +35,9 @@ interface ThreadTokens {
   totalCostWithoutCache: number;
   totalCostSavings: number;
   startedAt: Date;
+  persistentContextTokens: number;      // Latest known persistent size
+  lastSettledContext: number;           // Last context without tools
+  hasToolsInCurrentRequest: boolean;    // Flag for current request
 }
 
 interface AnthropicCacheMetadata {
@@ -140,31 +143,75 @@ export class TokenEconomics {
   /**
    * Updates session metrics from a streaming event and returns cache metrics
    */
-  updateFromEvent(event: EventWithMetadata, opts?: { threadId?: string }): CacheMetrics {
-    // Extract token data
-    const requestInputTokens = event.totalUsage?.inputTokens || 0;
-    const requestOutputTokens = event.totalUsage?.outputTokens || 0;
+  updateFromEvent(event: EventWithMetadata, opts?: { threadId?: string; hasTools?: boolean }): CacheMetrics {
+    // AI SDK returns Anthropic cache data in providerMetadata.anthropic.usage
+    const providerMeta = event.providerMetadata as {
+      anthropic?: {
+        usage?: {
+          input_tokens?: number;
+          output_tokens?: number;
+          cache_read_input_tokens?: number;
+          cache_creation_input_tokens?: number;
+        };
+        cacheCreationInputTokens?: number;
+      };
+      [key: string]: unknown;
+    } | undefined;
+
+    const anthropicData = providerMeta?.anthropic;
+    const anthropicUsage = anthropicData?.usage as {
+      input_tokens?: number;
+      output_tokens?: number;
+      cache_read_input_tokens?: number;
+      cache_creation_input_tokens?: number;
+    } | undefined;
+
+    // Extract PRIMARY AGENT token data (not aggregate across tool internals)
+    // Input: Use anthropic.usage.input_tokens for primary agent only (excludes tool internal calls)
+    // Output: Use totalUsage.outputTokens (actual response to user)
+    const requestInputTokens = anthropicUsage?.input_tokens ?? event.totalUsage?.inputTokens ?? 0;
+    const requestOutputTokens = event.totalUsage?.outputTokens ?? 0;
     const requestTotalTokens = requestInputTokens + requestOutputTokens;
 
-    // Extract cache metadata (prefer provider metadata; fall back to usage)
-    const anthroMeta = event.providerMetadata?.anthropic;
+    // Extract cache metadata from provider response
     let cacheReadTokens = 0;
     let cacheCreateTokens = 0;
 
-    if (
-      anthroMeta &&
-      (typeof anthroMeta.cache_read_input_tokens === 'number' ||
-        typeof anthroMeta.cache_creation_input_tokens === 'number')
-    ) {
-      // Authoritative split when metadata present
-      cacheReadTokens = anthroMeta.cache_read_input_tokens || 0;
-      cacheCreateTokens = anthroMeta.cache_creation_input_tokens || 0;
+    // Debug: Log what we receive from the API
+    console.log('[TokenEconomics DEBUG] API Response:', {
+      'totalUsage.inputTokens': event.totalUsage?.inputTokens,
+      'anthropic.usage.input_tokens': anthropicUsage?.input_tokens,
+      'using (primary agent)': requestInputTokens,
+      outputTokens: requestOutputTokens,
+    });
+
+    // Deep log the anthropic usage object
+    if (anthropicUsage) {
+      console.log('[TokenEconomics DEBUG] Anthropic usage object:', JSON.stringify(anthropicUsage, null, 2));
+    }
+
+    if (anthropicUsage) {
+      // Prefer the detailed usage object with snake_case from Anthropic API (PRIMARY AGENT)
+      cacheReadTokens = anthropicUsage.cache_read_input_tokens || 0;
+      cacheCreateTokens = anthropicUsage.cache_creation_input_tokens || 0;
+    } else if (typeof anthropicData?.cacheCreationInputTokens === 'number') {
+      // Fallback to camelCase at anthropic level
+      cacheCreateTokens = anthropicData.cacheCreationInputTokens;
+      // Get reads from totalUsage
+      cacheReadTokens = event.totalUsage?.cachedInputTokens || 0;
     } else {
-      // Fallback: treat usage.cachedInputTokens as cache reads only (unknown split)
-      const usageCachedTokens = event.totalUsage?.cachedInputTokens || 0;
-      cacheReadTokens = usageCachedTokens;
+      // Final fallback: just use totalUsage.cachedInputTokens as reads
+      cacheReadTokens = event.totalUsage?.cachedInputTokens || 0;
       cacheCreateTokens = 0;
     }
+
+    // Debug: Log what we extracted
+    console.log('[TokenEconomics DEBUG] Extracted cache tokens:', {
+      cacheReadTokens,
+      cacheCreateTokens,
+      'totalUsage.cachedInputTokens (aggregate)': event.totalUsage?.cachedInputTokens,
+      'using primary agent only': cacheReadTokens
+    });
 
     // Calculate real costs in USD with correct split:
     // - Cache creations are a subset of current input and should be billed at cache write price
@@ -175,8 +222,9 @@ export class TokenEconomics {
     const outputCost = (requestOutputTokens / 1_000_000) * SONNET_4_OUTPUT_PRICE;
     const totalCostWithCache = freshNonCacheCost + cacheReadCost + cacheCreateCost + outputCost;
 
-    // Context passed to the model this run = current input (includes creations) + cached reads
-    const conversationContextTokens = requestInputTokens + cacheReadTokens;
+    // Context passed to the model this run = current input + cached reads
+    // Note: requestInputTokens might not include cache creations in AI SDK, so we add them explicitly
+    const conversationContextTokens = requestInputTokens + cacheReadTokens + cacheCreateTokens;
     // Cost without caching (all context treated as fresh input)
     const allInputCost = (conversationContextTokens / 1_000_000) * SONNET_4_INPUT_PRICE;
     const totalCostWithoutCache = allInputCost + outputCost;
@@ -210,6 +258,9 @@ export class TokenEconomics {
           totalCostWithoutCache: 0,
           totalCostSavings: 0,
           startedAt: new Date(),
+          persistentContextTokens: 3000,  // Initialize with system + tools estimate
+          lastSettledContext: 3000,
+          hasToolsInCurrentRequest: false,
         };
         this.threadTokens.set(id, t);
       }
@@ -223,6 +274,19 @@ export class TokenEconomics {
       t.totalActualCost += totalCostWithCache;
       t.totalCostWithoutCache += totalCostWithoutCache;
       t.totalCostSavings += realCostSavings;
+
+      // Implement "Settled Context" detection algorithm
+      if (opts?.hasTools) {
+        // Context is inflated with ephemeral tool results
+        // Keep previous persistentContextTokens
+        t.hasToolsInCurrentRequest = true;
+      } else {
+        // This is "settled" context - no tool results
+        // UPDATE persistent context
+        t.persistentContextTokens = conversationContextTokens;
+        t.lastSettledContext = conversationContextTokens;
+        t.hasToolsInCurrentRequest = false;
+      }
 
       const tContext = t.totalContextTokens;
       const tEfficiency = tContext > 0 ? t.totalCachedTokens / tContext : 0;
@@ -287,7 +351,7 @@ export class TokenEconomics {
         totalCostReductionPercent: this.sessionTokens.totalCostWithoutCache > 0 ? Math.round((this.sessionTokens.totalCostSavings / this.sessionTokens.totalCostWithoutCache) * 100 * 10) / 10 : 0,
         uptimeMinutes: sessionUptime,
       },
-      metadata: anthroMeta,
+      metadata: anthropicData?.usage,
       cacheCreateTokens,
       cacheReadTokens,
       thread: threadMetrics,
@@ -312,19 +376,33 @@ export class TokenEconomics {
 
     const prefix = th?.id ? `🧵 Thread ${th.id}: ` : 'Run: ';
 
+    // Get persistent context info if available
+    const persistentInfo = th?.id ? this.threadTokens.get(th.id) : null;
+    const persistentTokens = persistentInfo?.persistentContextTokens || 0;
+    const isSettled = persistentInfo ? !persistentInfo.hasToolsInCurrentRequest : false;
+
     // Line 1: Context and generation
     console.log(
       `${prefix}` +
       `context ${promptContextTokens.toLocaleString()} tokens | generated ${completionTokens.toLocaleString()} tokens`
     );
 
-    // Line 2: Cache breakdown
+    // Line 2: Persistent context tracking (NEW)
+    if (persistentInfo) {
+      console.log(
+        `${prefix}` +
+        `├─ persistent ${persistentTokens.toLocaleString()} tokens` +
+        (isSettled ? ' ✓ (settled)' : ' (tools active, not updated)')
+      );
+    }
+
+    // Line 3: Cache breakdown
     console.log(
       `${prefix}` +
       `├─ cached ${cacheReads.toLocaleString()} (${cachedPctOfPrompt}%) | fresh ${promptFresh.toLocaleString()} | cache writes ${cacheWrites.toLocaleString()}`
     );
 
-    // Line 3: Cost analysis
+    // Line 4: Cost analysis
     console.log(
       `${prefix}` +
       `└─ cost $${request.actualCostUSD.toFixed(4)} | saved $${request.costSavingsUSD.toFixed(4)} (${request.costReductionPercent}% reduction)`
@@ -345,5 +423,42 @@ export class TokenEconomics {
     console.log(`\n==================== TOKENS (STEP ${stepIndex}) ====================`);
     console.log(`🧮 total: ${totalTokens ?? 'n/a'}`);
     console.log(`==================================================================`);
+  }
+
+  /**
+   * Gets persistent context warning level and message
+   */
+  getPersistentContextWarning(threadId: string): {
+    level: 'none' | 'notice' | 'warning' | 'critical' | 'blocked';
+    persistentTokens: number;
+    message: string;
+  } {
+    const thread = this.threadTokens.get(threadId);
+    if (!thread) {
+      return { level: 'none', persistentTokens: 0, message: '' };
+    }
+
+    const tokens = thread.persistentContextTokens;
+    let level: 'none' | 'notice' | 'warning' | 'critical' | 'blocked';
+    let message: string;
+
+    if (tokens > 100_000) {
+      level = 'blocked';
+      message = 'Context limit exceeded. Please start a new thread.';
+    } else if (tokens > 95_000) {
+      level = 'critical';
+      message = 'Conversation approaching maximum context limit.';
+    } else if (tokens > 85_000) {
+      level = 'warning';
+      message = 'Conversation context getting large. Consider starting a new thread soon.';
+    } else if (tokens > 70_000) {
+      level = 'notice';
+      message = 'Conversation context is growing. Keep an eye on length.';
+    } else {
+      level = 'none';
+      message = '';
+    }
+
+    return { level, persistentTokens: tokens, message };
   }
 }

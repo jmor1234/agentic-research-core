@@ -97,6 +97,14 @@ export interface ToolStatusData {
   timestamp: number;
 }
 
+// Context warning data for persistent context tracking
+export interface ContextWarningData {
+  level: 'notice' | 'warning' | 'critical';
+  persistentTokens: number;
+  message: string;
+  timestamp: number;
+}
+
 // Extraction session overview (persistent)
 export interface ExtractionSessionData {
   status: 'starting' | 'active' | 'complete' | 'error';
@@ -156,6 +164,7 @@ export type ResearchUIMessage = UIMessage<
     'extraction-url': ExtractionUrlData;
     'research-collection': ResearchCollectionData;
     'research-sources': ResearchSourcesData;
+    'context-warning': ContextWarningData;
   }
 >;
 
@@ -171,7 +180,8 @@ export type ResearchDataPart =
   | { type: 'data-extraction-session'; data: ExtractionSessionData; id?: string }
   | { type: 'data-extraction-url'; data: ExtractionUrlData; id: string }
   | { type: 'data-research-collection'; data: ResearchCollectionData; id: string }
-  | { type: 'data-research-sources'; data: ResearchSourcesData; id?: string };
+  | { type: 'data-research-sources'; data: ResearchSourcesData; id?: string }
+  | { type: 'data-context-warning'; data: ContextWarningData };
 
 // Research state for frontend
 export interface ResearchState {
