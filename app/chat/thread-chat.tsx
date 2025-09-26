@@ -651,19 +651,19 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
         <ConversationScrollButton />
       </Conversation>
 
-      {messages.length > 0 && (
-        <ChatComposer
-          onSubmit={sendMessage}
-          status={status}
-          onStop={stop}
-        />
-      )}
-
       {error && !dismissedError && (
         <ErrorBanner
           error={error}
           onRetry={handleRetry}
           onDismiss={() => setDismissedError(true)}
+        />
+      )}
+
+      {messages.length > 0 && (
+        <ChatComposer
+          onSubmit={sendMessage}
+          status={status}
+          onStop={stop}
         />
       )}
     </div>
