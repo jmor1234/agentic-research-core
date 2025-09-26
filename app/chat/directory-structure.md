@@ -23,11 +23,18 @@ app/chat/
 │                               # - useChat() from AI SDK UI (streaming state machine)
 │                               # - onData callback handles research progress data parts
 │                               # - ResearchState management (session/objectives/phases/collections/sources)
-│                               # - **Context warning handling**: Progressive banners at 70k/85k/95k, blocking UI at 100k
+│                               # - **Multi-layer context warning system**:
+│                               #   • Server warnings: Progressive banners from stream (70k/85k/95k)
+│                               #   • Client estimation: Fallback warnings on refresh (~4 chars/token)
+│                               #   • Error parsing: Extracts accurate tokens from 413 responses
+│                               #   • effectiveContextWarning: Derived state (server > client estimation)
+│                               #   • Banner UI: Color-coded (yellow→orange→red) above composer with "New thread" button
+│                               #   • Composer disabled at 100k tokens
 │                               # - useMessageVisibility(): latest user→assistant pair focus
 │                               # - Message editing & branching (user + assistant)
 │                               # - Saves UIMessage[] snapshots to Dexie on completion
 │                               # - Rehydrates on thread load/switch
+│                               # - handleNewThread(): Explicitly creates new thread (bypasses /chat redirect)
 │
 └── components/                 # Chat-local UI pieces
     ├── chat-composer.tsx       # Bottom composer (attachments, voice, theme toggle)

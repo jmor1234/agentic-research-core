@@ -98,8 +98,13 @@ Each tool solves a specific cognitive limitation while preserving the primary ag
   - Line 2: **Persistent context tracking** with settled status (✓ settled | tools active, not updated)
   - Line 3: Cache breakdown (reads, fresh input, writes)
   - Line 4: Cost analysis with savings
-- **Persistent context warnings**: Progressive alerts at 70k/85k/95k tokens; hard block at 100k to prevent runaway costs.
+- **Multi-layer context protection**: Defense-in-depth architecture prevents runaway context costs:
+  - **Backend pre-request blocking**: HTTP 413 at 100k tokens (authoritative hard limit)
+  - **Stream-time warnings**: Progressive alerts emitted at 70k (notice), 85k (warning), 95k (critical)
+  - **Frontend estimation fallback**: Client-side token estimation provides refresh-resilient warnings
+  - **Settled detection algorithm**: Distinguishes ephemeral tool results from persistent conversation by subtracting ~30% overhead during tool use; updates to exact size when settled (no tools active)
 - Primary agent tracking: Uses `anthropic.usage.input_tokens` (excludes tool internal LLM calls) for accurate conversation size.
+- Context warning UI: Progressive color-coded banner (yellow→orange→red) positioned above composer with "New thread" button for clear recovery path.
 
 ## UX principles
 - Lead with the direct answer; support with minimal citations.

@@ -72,7 +72,8 @@ Key files:
   - Line 4: Cost analysis with savings
 - Thread id comes from the request `id` sent by `useChat()`; the backend aggregates cumulative thread totals.
 - **Primary agent tracking**: Uses `anthropic.usage.input_tokens` (excludes tool internal LLM calls) for accurate conversation size.
-- **Settled context detection**: Persistent context freezes during tool use, updates when settled (no tools).
+- **Settled context algorithm**: Distinguishes ephemeral tool results from persistent conversation; estimates by subtracting ~30% overhead when tools active, updates to exact size when settled (no tools).
+- **Multi-layer context protection**: Backend pre-request blocking (HTTP 413 at 100k), stream-time warnings (70k/85k/95k), frontend estimation fallback for refresh resilience.
 - Cached token counts prefer Anthropic provider metadata (`cache_read_input_tokens`, `cache_creation_input_tokens`); fallback to `cachedInputTokens` only if metadata is unavailable.
 
 ## Transport (what actually streams)

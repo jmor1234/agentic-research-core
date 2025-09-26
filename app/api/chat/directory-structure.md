@@ -29,11 +29,15 @@ app/api/chat/
 │   ├── tokenEconomics.ts       # Session/thread token tracking and cost analysis
 │   │                           # - Singleton pattern for session persistence
 │   │                           # - **Primary agent token tracking**: Uses anthropic.usage.input_tokens (excludes tool internals)
-│   │                           # - **Persistent context detection**: Settled context algorithm tracks true conversation size
-│   │                           # - **Warning thresholds**: 70k/85k/95k (progressive alerts), 100k (hard block)
+│   │                           # - **Settled context algorithm**: Distinguishes ephemeral tool results from persistent conversation
+│   │                           #   • When tools active: estimates persistent context by subtracting ~30% overhead
+│   │                           #   • When settled (no tools): updates to exact conversation size
+│   │                           #   • Monotonic growth (never decreases)
+│   │                           # - **Progressive warning system**: 70k (notice), 85k (warning), 95k (critical), 100k (blocked)
+│   │                           # - getPersistentContextWarning() returns level + tokens + message
 │   │                           # - Real-time USD cost calculations with cache discounts
 │   │                           # - Cache efficiency metrics (multiplier, true efficiency)
-│   │                           # - Console output: 4-line format (context | persistent | cache | cost)
+│   │                           # - Console output: 4-line format (context | persistent ✓ settled/tools active | cache | cost)
 │   ├── streamCallbacks.ts      # Stream event handlers with dependency injection
 │   │                           # - onFinish: cache metrics and final response (per-thread + per-run)
 │   │                           # - onError/onAbort: proper log finalization
