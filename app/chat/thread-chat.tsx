@@ -19,7 +19,7 @@ import { ChatComposer } from "./components/chat-composer";
 import { MessageRenderer } from "./components/message-renderer";
 import { canonicalizeUrlForDedupe } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, ArrowRight } from "lucide-react";
 import { saveThread, loadThread } from "@/lib/thread-store";
 import { ResearchProgress } from "@/components/research-progress";
 import { ExtractionProgress } from "@/components/extraction-progress";
@@ -171,6 +171,7 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
           }));
           break;
         case 'data-context-warning':
+          console.log('[DEBUG] Received context warning in frontend:', data);
           setContextWarning(data as ContextWarningData);
           break;
         case 'data-research-error':
@@ -302,6 +303,47 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
     }, 3000); // Start with system/tools estimate
     setEstimatedTokens(total);
   }, [messages]);
+
+  // Derive effective context warning (fallback to client-side estimation)
+  const effectiveContextWarning = useMemo(() => {
+    // If we have server-provided warning, use it (most accurate)
+    if (contextWarning) return contextWarning;
+
+    // Fallback: Use client-side estimation to show warning after refresh
+    if (estimatedTokens > 20_000) {
+      return {
+        level: 'critical' as const,
+        persistentTokens: estimatedTokens,
+        message: 'Conversation approaching maximum context limit.',
+        timestamp: Date.now(),
+      };
+    }
+    if (estimatedTokens > 18_000) {
+      return {
+        level: 'critical' as const,
+        persistentTokens: estimatedTokens,
+        message: 'Conversation approaching maximum context limit.',
+        timestamp: Date.now(),
+      };
+    }
+    if (estimatedTokens > 16_000) {
+      return {
+        level: 'warning' as const,
+        persistentTokens: estimatedTokens,
+        message: 'Conversation context getting large. Consider starting a new thread soon.',
+        timestamp: Date.now(),
+      };
+    }
+    if (estimatedTokens > 15_000) {
+      return {
+        level: 'notice' as const,
+        persistentTokens: estimatedTokens,
+        message: 'Conversation context is growing. Keep an eye on length.',
+        timestamp: Date.now(),
+      };
+    }
+    return null;
+  }, [contextWarning, estimatedTokens]);
 
   // Compute planning indicator after status is defined
   useEffect(() => {
@@ -440,6 +482,43 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
     }
   }, [messages, sendMessage, stop]);
 
+  // Parse 413 errors to extract context information and set warning
+  useEffect(() => {
+    if (error && error.message) {
+      const is413 = error.message.includes('413');
+      const isContextError = error.message.toLowerCase().includes('context limit');
+
+      if (is413 || isContextError) {
+        try {
+          // Try to parse JSON from error message
+          const jsonMatch = error.message.match(/\{.*\}/);
+          if (jsonMatch) {
+            const errorData = JSON.parse(jsonMatch[0]) as { persistentTokens?: number; message?: string };
+            if (errorData.persistentTokens) {
+              // Synthesize context warning from 413 error
+              setContextWarning({
+                level: 'critical',
+                persistentTokens: errorData.persistentTokens,
+                message: errorData.message || 'Conversation approaching maximum context limit.',
+                timestamp: Date.now(),
+              });
+            }
+          }
+        } catch {
+          // If parsing fails, use estimation
+          if (estimatedTokens >= 20_000) {
+            setContextWarning({
+              level: 'critical',
+              persistentTokens: estimatedTokens,
+              message: 'Conversation has reached maximum context size.',
+              timestamp: Date.now(),
+            });
+          }
+        }
+      }
+    }
+  }, [error, estimatedTokens]);
+
   useEffect(() => {
     if (status === 'streaming') {
       setDismissedError(false);
@@ -474,32 +553,6 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
 
   return (
     <div className="flex flex-1 min-h-0 flex-col">
-      {/* Context warning banner */}
-      {contextWarning && (
-        <div className={`px-4 py-2 mb-2 rounded-md mx-4 md:mx-6 ${
-          contextWarning.level === 'critical' ? 'bg-red-100 text-red-900 dark:bg-red-900/20 dark:text-red-400' :
-          contextWarning.level === 'warning' ? 'bg-orange-100 text-orange-900 dark:bg-orange-900/20 dark:text-orange-400' :
-          'bg-yellow-100 text-yellow-900 dark:bg-yellow-900/20 dark:text-yellow-400'
-        }`}>
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium">{contextWarning.message}</span>
-            <span className="text-xs">
-              {Math.round(contextWarning.persistentTokens / 1000)}k tokens
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* Context limit reached blocking UI */}
-      {estimatedTokens > 100000 && (
-        <div className="p-4 bg-red-50 dark:bg-red-900/20 text-red-900 dark:text-red-400 text-center mx-4 md:mx-6 rounded-md mb-2">
-          <p className="font-medium">Context limit reached</p>
-          <p className="text-sm mt-1">Please start a new thread to continue.</p>
-          <Button onClick={() => router.push('/chat')} className="mt-2" size="sm">
-            Start New Thread
-          </Button>
-        </div>
-      )}
 
       <Conversation className={`mx-auto w-full ${emptyState ? "max-w-[840px]" : "max-w-[840px]"} flex-1 min-h-0 px-4 md:px-6`}>
         <ConversationContent>
@@ -651,12 +704,88 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
         <ConversationScrollButton />
       </Conversation>
 
-      {error && !dismissedError && (
-        <ErrorBanner
-          error={error}
-          onRetry={handleRetry}
-          onDismiss={() => setDismissedError(true)}
-        />
+      {error && !dismissedError && (() => {
+        const isContextLimitError =
+          error.message?.includes('Context limit') ||
+          error.message?.includes('context limit') ||
+          error.message?.includes('413') ||
+          estimatedTokens >= 20000;
+
+        if (isContextLimitError) {
+          return null;
+        }
+
+        return (
+          <ErrorBanner
+            error={error}
+            onRetry={handleRetry}
+            onDismiss={() => setDismissedError(true)}
+          />
+        );
+      })()}
+
+      {/* Context warning banner - positioned above composer */}
+      {messages.length > 0 && effectiveContextWarning && (
+        <div className="mx-auto w-full max-w-3xl px-3 pb-2">
+          <div className={`
+            relative overflow-hidden rounded-lg border backdrop-blur-sm
+            transition-all duration-200
+            ${
+              effectiveContextWarning.level === 'critical'
+                ? 'bg-red-50/80 border-red-200 dark:bg-red-950/40 dark:border-red-900/50'
+                : effectiveContextWarning.level === 'warning'
+                ? 'bg-orange-50/80 border-orange-200 dark:bg-orange-950/40 dark:border-orange-900/50'
+                : 'bg-yellow-50/80 border-yellow-200 dark:bg-yellow-950/40 dark:border-yellow-900/50'
+            }
+          `}>
+            <div className="flex items-center justify-between gap-3 px-4 py-3">
+              <div className="flex-1 min-w-0">
+                <p className={`
+                  text-sm font-medium leading-tight
+                  ${
+                    effectiveContextWarning.level === 'critical'
+                      ? 'text-red-900 dark:text-red-200'
+                      : effectiveContextWarning.level === 'warning'
+                      ? 'text-orange-900 dark:text-orange-200'
+                      : 'text-yellow-900 dark:text-yellow-200'
+                  }
+                `}>
+                  {effectiveContextWarning.message}
+                </p>
+                <p className={`
+                  text-xs mt-0.5
+                  ${
+                    effectiveContextWarning.level === 'critical'
+                      ? 'text-red-700 dark:text-red-400'
+                      : effectiveContextWarning.level === 'warning'
+                      ? 'text-orange-700 dark:text-orange-400'
+                      : 'text-yellow-700 dark:text-yellow-400'
+                  }
+                `}>
+                  {Math.round(effectiveContextWarning.persistentTokens / 1000)}k tokens used
+                </p>
+              </div>
+              <Button
+                onClick={() => router.push('/chat')}
+                size="sm"
+                variant="outline"
+                className={`
+                  shrink-0 gap-1.5 font-medium
+                  ${
+                    effectiveContextWarning.level === 'critical'
+                      ? 'border-red-300 bg-white hover:bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/60 dark:hover:bg-red-900/60 dark:text-red-300'
+                      : effectiveContextWarning.level === 'warning'
+                      ? 'border-orange-300 bg-white hover:bg-orange-50 text-orange-700 dark:border-orange-800 dark:bg-orange-950/60 dark:hover:bg-orange-900/60 dark:text-orange-300'
+                      : 'border-yellow-300 bg-white hover:bg-yellow-50 text-yellow-700 dark:border-yellow-800 dark:bg-yellow-950/60 dark:hover:bg-yellow-900/60 dark:text-yellow-300'
+                  }
+                `}
+              >
+                New thread
+                <ArrowRight className="size-3.5" />
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
 
       {messages.length > 0 && (
@@ -664,6 +793,7 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
           onSubmit={sendMessage}
           status={status}
           onStop={stop}
+          disabled={estimatedTokens > 20000}
         />
       )}
     </div>

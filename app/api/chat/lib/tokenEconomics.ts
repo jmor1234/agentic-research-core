@@ -254,18 +254,31 @@ export class TokenEconomics {
       t.totalCostWithoutCache += totalCostWithoutCache;
       t.totalCostSavings += realCostSavings;
 
-      // Implement "Settled Context" detection algorithm
+      // Persistent context tracking
+      // Use primary agent input tokens as basis (excludes tool internal LLM calls)
+      // This includes system + tools + history + current exchange
+      // Note: When tools run, this includes tool results, so it's slightly inflated
+      // but still a reasonable proxy for conversation size
+
       if (opts?.hasTools) {
-        // Context is inflated with ephemeral tool results
-        // Keep previous persistentContextTokens
+        // Tools were called - context includes ephemeral tool results
+        // Estimate persistent context by using cached tokens (represents reused history)
+        // plus fresh input minus estimated tool overhead (~30%)
+        const estimatedToolOverhead = Math.floor(requestInputTokens * 0.3);
+        t.persistentContextTokens = Math.max(
+          t.persistentContextTokens, // Don't decrease
+          conversationContextTokens - estimatedToolOverhead
+        );
         t.hasToolsInCurrentRequest = true;
       } else {
-        // This is "settled" context - no tool results
-        // UPDATE persistent context
+        // No tools - this is "settled" context
+        // Update with full conversation size
         t.persistentContextTokens = conversationContextTokens;
         t.lastSettledContext = conversationContextTokens;
         t.hasToolsInCurrentRequest = false;
       }
+
+      console.log(`[DEBUG] Updated persistent context: ${t.persistentContextTokens} tokens (hasTools: ${opts?.hasTools}, conversation: ${conversationContextTokens})`);
 
       const tContext = t.totalContextTokens;
       const tEfficiency = tContext > 0 ? t.totalCachedTokens / tContext : 0;
@@ -413,6 +426,7 @@ export class TokenEconomics {
     message: string;
   } {
     const thread = this.threadTokens.get(threadId);
+
     if (!thread) {
       return { level: 'none', persistentTokens: 0, message: '' };
     }
@@ -421,22 +435,25 @@ export class TokenEconomics {
     let level: 'none' | 'notice' | 'warning' | 'critical' | 'blocked';
     let message: string;
 
-    if (tokens > 100_000) {
+    // Testing thresholds (lower for verification)
+    if (tokens > 20_000) {
       level = 'blocked';
       message = 'Context limit exceeded. Please start a new thread.';
-    } else if (tokens > 95_000) {
+    } else if (tokens > 18_000) {
       level = 'critical';
       message = 'Conversation approaching maximum context limit.';
-    } else if (tokens > 85_000) {
+    } else if (tokens > 16_000) {
       level = 'warning';
       message = 'Conversation context getting large. Consider starting a new thread soon.';
-    } else if (tokens > 70_000) {
+    } else if (tokens > 15_000) {
       level = 'notice';
       message = 'Conversation context is growing. Keep an eye on length.';
     } else {
       level = 'none';
       message = '';
     }
+
+    console.log(`[DEBUG] Context check for thread ${threadId}: ${tokens} tokens, level: ${level}`);
 
     return { level, persistentTokens: tokens, message };
   }

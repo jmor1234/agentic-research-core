@@ -36,9 +36,11 @@ export async function POST(req: Request) {
   // Check persistent context warning before processing
   if (id) {
     const contextWarning = economics.getPersistentContextWarning(id);
+    console.log(`[DEBUG] Pre-request context check for thread ${id}:`, contextWarning);
 
-    // Block if over 100k tokens
+    // Block if over limit
     if (contextWarning.level === 'blocked') {
+      console.log(`[DEBUG] Blocking request - context limit exceeded`);
       return new Response(JSON.stringify({
         error: 'Context limit exceeded',
         message: 'This conversation has reached the maximum context size. Please start a new thread.',
@@ -96,7 +98,13 @@ export async function POST(req: Request) {
         // Emit context warning if needed
         if (id) {
           const contextWarning = economics.getPersistentContextWarning(id);
+          console.log(`[DEBUG] Stream-time context check for thread ${id}:`, contextWarning);
           if (contextWarning.level !== 'none') {
+            console.log(`[DEBUG] Emitting context warning via stream:`, {
+              level: contextWarning.level,
+              tokens: contextWarning.persistentTokens,
+              message: contextWarning.message
+            });
             logger.emitContextWarning({
               level: contextWarning.level as 'notice' | 'warning' | 'critical',
               persistentTokens: contextWarning.persistentTokens,
