@@ -278,8 +278,6 @@ export class TokenEconomics {
         t.hasToolsInCurrentRequest = false;
       }
 
-      console.log(`[DEBUG] Updated persistent context: ${t.persistentContextTokens} tokens (hasTools: ${opts?.hasTools}, conversation: ${conversationContextTokens})`);
-
       const tContext = t.totalContextTokens;
       const tEfficiency = tContext > 0 ? t.totalCachedTokens / tContext : 0;
       const tMultiplier = t.totalInputTokens > 0 ? t.totalCachedTokens / t.totalInputTokens : 0;
@@ -435,25 +433,22 @@ export class TokenEconomics {
     let level: 'none' | 'notice' | 'warning' | 'critical' | 'blocked';
     let message: string;
 
-    // Testing thresholds (lower for verification)
-    if (tokens > 20_000) {
+    if (tokens > 100_000) {
       level = 'blocked';
       message = 'Context limit exceeded. Please start a new thread.';
-    } else if (tokens > 18_000) {
+    } else if (tokens > 95_000) {
       level = 'critical';
       message = 'Conversation approaching maximum context limit.';
-    } else if (tokens > 16_000) {
+    } else if (tokens > 85_000) {
       level = 'warning';
       message = 'Conversation context getting large. Consider starting a new thread soon.';
-    } else if (tokens > 15_000) {
+    } else if (tokens > 70_000) {
       level = 'notice';
       message = 'Conversation context is growing. Keep an eye on length.';
     } else {
       level = 'none';
       message = '';
     }
-
-    console.log(`[DEBUG] Context check for thread ${threadId}: ${tokens} tokens, level: ${level}`);
 
     return { level, persistentTokens: tokens, message };
   }

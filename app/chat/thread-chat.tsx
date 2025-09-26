@@ -171,7 +171,6 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
           }));
           break;
         case 'data-context-warning':
-          console.log('[DEBUG] Received context warning in frontend:', data);
           setContextWarning(data as ContextWarningData);
           break;
         case 'data-research-error':
@@ -310,7 +309,7 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
     if (contextWarning) return contextWarning;
 
     // Fallback: Use client-side estimation to show warning after refresh
-    if (estimatedTokens > 20_000) {
+    if (estimatedTokens > 100_000) {
       return {
         level: 'critical' as const,
         persistentTokens: estimatedTokens,
@@ -318,7 +317,7 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
         timestamp: Date.now(),
       };
     }
-    if (estimatedTokens > 18_000) {
+    if (estimatedTokens > 95_000) {
       return {
         level: 'critical' as const,
         persistentTokens: estimatedTokens,
@@ -326,7 +325,7 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
         timestamp: Date.now(),
       };
     }
-    if (estimatedTokens > 16_000) {
+    if (estimatedTokens > 85_000) {
       return {
         level: 'warning' as const,
         persistentTokens: estimatedTokens,
@@ -334,7 +333,7 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
         timestamp: Date.now(),
       };
     }
-    if (estimatedTokens > 15_000) {
+    if (estimatedTokens > 70_000) {
       return {
         level: 'notice' as const,
         persistentTokens: estimatedTokens,
@@ -511,7 +510,7 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
           }
         } catch {
           // If parsing fails, use estimation
-          if (estimatedTokens >= 20_000) {
+          if (estimatedTokens >= 100_000) {
             setContextWarning({
               level: 'critical',
               persistentTokens: estimatedTokens,
@@ -714,7 +713,7 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
           error.message?.includes('Context limit') ||
           error.message?.includes('context limit') ||
           error.message?.includes('413') ||
-          estimatedTokens >= 20000;
+          estimatedTokens >= 100000;
 
         if (isContextLimitError) {
           return null;
@@ -798,7 +797,7 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
           onSubmit={sendMessage}
           status={status}
           onStop={stop}
-          disabled={estimatedTokens > 20000}
+          disabled={estimatedTokens > 100000}
         />
       )}
     </div>
