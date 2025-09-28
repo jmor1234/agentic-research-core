@@ -559,20 +559,12 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
     <div className="flex flex-1 min-h-0 flex-col">
 
       <Conversation className={`mx-auto w-full ${emptyState ? "max-w-[840px]" : "max-w-[840px]"} flex-1 min-h-0 px-4 md:px-6`}>
-        <ConversationContent>
+        <ConversationContent className={emptyState ? "p-0" : "pb-[calc(8rem+env(safe-area-inset-bottom))]"}>
           {messages.length === 0 ? (
-            <ConversationEmptyState>
-              <div className="mx-auto w-full max-w-[58rem] min-h-[60svh] grid place-items-center text-center px-3">
-                <div className="w-full">
+            <ConversationEmptyState className="p-0 md:p-8 items-stretch">
+              <div className="w-full min-h-[60svh] flex flex-col px-3 self-stretch">
+                <div className="pt-4 md:pt-8 text-center">
                   <h1 className="text-2xl md:text-3xl font-medium">What are you working on?</h1>
-                  <div className="mt-6 md:mt-8">
-                    <ChatComposer
-                      onSubmit={sendMessage}
-                      status={status}
-                      onStop={stop}
-                      variant="hero"
-                    />
-                  </div>
                 </div>
               </div>
             </ConversationEmptyState>
@@ -792,14 +784,13 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
         </div>
       )}
 
-      {messages.length > 0 && (
-        <ChatComposer
-          onSubmit={sendMessage}
-          status={status}
-          onStop={stop}
-          disabled={estimatedTokens > 100000}
-        />
-      )}
+      <ChatComposer
+        onSubmit={sendMessage}
+        status={status}
+        onStop={stop}
+        disabled={estimatedTokens > 100000}
+        variant="hero"
+      />
     </div>
   );
 }
