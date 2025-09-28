@@ -558,8 +558,8 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
   return (
     <div className="flex flex-1 min-h-0 flex-col">
 
-      <Conversation className={`mx-auto w-full max-w-[840px] flex-1 min-h-0 px-4 md:px-6`}>
-        <ConversationContent className={emptyState ? "p-0" : "pb-[calc(8rem+env(safe-area-inset-bottom))]"}>
+      <Conversation className={`mx-auto w-full max-w-[var(--container-max-w)] flex-1 min-h-0 px-4 md:px-6`}>
+        <ConversationContent className={emptyState ? "p-0" : "pb-[calc(var(--composer-offset)+env(safe-area-inset-bottom))]"}>
           {messages.length === 0 ? (
             <ConversationEmptyState className="p-0 md:p-8 items-stretch">
               <div className="w-full min-h-[60svh] flex flex-col px-3 self-stretch">
