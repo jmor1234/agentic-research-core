@@ -30,6 +30,12 @@ app/chat/
 │                               #   • effectiveContextWarning: Derived state (server > client estimation)
 │                               #   • Banner UI: Color-coded (yellow→orange→red) above composer with "New thread" button
 │                               #   • Composer disabled at 100k tokens
+│                               # - **Composer layout (unified)**:
+│                               #   • Single <ChatComposer variant="hero"/> rendered for all states
+│                               #   • Mobile: fixed-bottom, full width with safe-area padding
+│                               #   • Desktop: sticky-bottom inside Conversation; controls always visible
+│                               #   • ConversationContent adds bottom padding: pb-[calc(var(--composer-offset)+env(safe-area-inset-bottom))]
+│                               #   • Container width uses token: max-w-[var(--container-max-w)]
 │                               # - useMessageVisibility(): latest user→assistant pair focus
 │                               # - Message editing & branching (user + assistant)
 │                               # - Saves UIMessage[] snapshots to Dexie on completion
@@ -37,7 +43,11 @@ app/chat/
 │                               # - handleNewThread(): Explicitly creates new thread (bypasses /chat redirect)
 │
 └── components/                 # Chat-local UI pieces
-    ├── chat-composer.tsx       # Bottom composer (attachments, voice, theme toggle)
+    ├── chat-composer.tsx       # Bottom composer (attachments, voice). Unified "hero" layout:
+    │                           # - Two rows: textarea (top) + toolbar (bottom)
+    │                           # - Toolbar: plus/mic left, submit right; stays pinned while textarea grows
+    │                           # - Geometry parity across themes (consistent rounded-xl radius)
+    │                           # - Mobile fixed-bottom; desktop sticky-bottom; respects --container-max-w
     ├── attachment-button.tsx   # Opens file dialog and wires into attachment context
     ├── voice-button.tsx        # Mic capture → /api/transcribe → inserts text
 └── message-renderer.tsx    # Renders message parts (text, reasoning, file) using markdown; inline citations are standard [Title](URL) links (no claim-span overlays)
@@ -96,9 +106,10 @@ lib/
 └── utils.ts                    # Generic helpers
 
 app/
-└── globals.css                 # Global styles + custom animations
-                               # - shimmer animation for progress bars
-                               # - animation delays for staggered effects
+└── globals.css                 # Global styles + custom animations + layout tokens
+                                # - shimmer animation for progress bars
+                                # - animation delays for staggered effects
+                                # - **layout tokens**: --container-max-w, --composer-offset
 
 hooks/
 └── use-mobile.ts               # Mobile detection helpers for responsive behaviors
@@ -119,7 +130,7 @@ hooks/
 ## Message presentation & UX
 - Asymmetric layout: user bubbles (right, padded), assistant document style (left, padded)
 - Pair isolation: only latest user→assistant exchange is visible by default; toggle to show previous
-- Empty state: hero composer centered; bottom composer appears after first message
+- Empty state: headline visible; the same bottom composer is always present (fixed on mobile, sticky on desktop)
 - Images: shown via file parts; Next/Image (unoptimized for data URLs); width‑bounded and rounded
 - Voice: mic → MediaRecorder → /api/transcribe → text inserted, then normal flow
 
