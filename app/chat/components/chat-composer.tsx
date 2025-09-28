@@ -77,8 +77,8 @@ export function ChatComposer({ onSubmit, status, onStop, disabled, variant = "de
         className={cn(
           "border bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60",
           isHero
-            ? "rounded-2xl border-black/15 shadow-md dark:rounded-2xl dark:border-white/10 dark:shadow-sm dark:ring-1 dark:ring-inset dark:ring-white/5 md:rounded-full md:border-border/60 md:dark:ring-0 md:border-t md:shadow-[0_-8px_24px_-12px_hsl(var(--border))]"
-            : "rounded-full border-border/60 shadow-sm"
+            ? "rounded-xl border-black/15 shadow-md dark:rounded-xl dark:border-white/10 dark:shadow-sm dark:ring-1 dark:ring-inset dark:ring-white/5 md:rounded-xl md:border-border/60 md:dark:ring-0 md:border-t md:shadow-[0_-8px_24px_-12px_hsl(var(--border))]"
+            : "rounded-xl border-border/60 shadow-sm"
         )}
         multiple
         accept="image/*,application/pdf,text/*"
