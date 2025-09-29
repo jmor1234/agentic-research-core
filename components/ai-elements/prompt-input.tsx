@@ -551,6 +551,50 @@ export const PromptInputTextarea = ({
   ...props
 }: PromptInputTextareaProps) => {
   const attachments = usePromptInputAttachments();
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // JS autosize fallback for browsers that don't support `field-sizing: content` (iOS Safari)
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+
+    // Detect native support; if supported, rely on CSS-only behavior
+    let supportsFieldSizing = false;
+    try {
+      supportsFieldSizing = typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("field-sizing: content");
+    } catch {
+      supportsFieldSizing = false;
+    }
+
+    if (supportsFieldSizing) {
+      return;
+    }
+
+    const autosize = () => {
+      // Preserve min/max-height via CSS; just drive the actual height
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    };
+
+    // Size on mount and on input
+    autosize();
+    el.addEventListener("input", autosize);
+
+    // Recalculate after form reset
+    const form = el.form;
+    const handleReset = () => requestAnimationFrame(autosize);
+    if (form) form.addEventListener("reset", handleReset);
+
+    // On orientation or viewport changes
+    const handleResize = () => requestAnimationFrame(autosize);
+    window.addEventListener("resize", handleResize);
+
+    return () => {
+      el.removeEventListener("input", autosize);
+      if (form) form.removeEventListener("reset", handleReset);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, []);
 
   const handleKeyDown: KeyboardEventHandler<HTMLTextAreaElement> = (e) => {
     if (e.key === "Enter") {
@@ -604,6 +648,7 @@ export const PromptInputTextarea = ({
 
   return (
     <Textarea
+      ref={textareaRef}
       className={cn(
         "w-full resize-none rounded-none border-none p-3 shadow-none outline-none ring-0",
         "field-sizing-content bg-transparent dark:bg-transparent",
