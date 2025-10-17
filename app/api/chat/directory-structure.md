@@ -43,6 +43,7 @@ app/api/chat/
 │   │                           # - onError/onAbort: proper log finalization
 │   │                           # - prepareStep: cache breakpoint maintenance
 │   ├── traceLogger.ts          # Structured per-request tracing (AsyncLocalStorage)
+│   │                           # - RequestContext: stores logger + threadId for tool access
 │   │                           # - Sectioned logs with step-indexed events
 │   │                           # - Phase summaries + timing metrics per pipeline stage
 │   │                           # - **Stream writer injection for real-time progress emissions**
@@ -82,7 +83,8 @@ app/api/chat/
     │                            # - **Emits transient status during thinking**
     │
     ├── researchMemoryTool/
-    │   └── researchMemoryTool.ts # In-memory per-instance notes (durable only if later backed)
+    │   └── researchMemoryTool.ts # In-memory thread-scoped notes (isolated per conversation)
+    │                             # - Thread isolation via RequestContext threadId
     │                             # - **Emits transient status when recording notes**
     │
     ├── targetedExtractionTool/   # Targeted depth on specific URLs (separate from discovery)
@@ -161,8 +163,8 @@ app/api/chat/
 ## Execution flow (high level)
 1) Client → POST /api/chat/route.ts (UIMessage parts) → createUIMessageStream wrapper → streamText
 2) Route applies three-tier caching: tools (cached 1h) + system (stable cached, dynamic fresh) + conversation history (cached 5m)
-3) **Stream writer injected into TraceLogger via AsyncLocalStorage context**
-4) Primary agent plans tool usage; tools run with per-request TraceLogger context; cache performance tracked in real-time
+3) **RequestContext (logger + threadId) injected via AsyncLocalStorage**
+4) Primary agent plans tool usage; tools access logger and threadId from context for thread-isolated operations; cache performance tracked in real-time
 5) **Tools emit real-time progress via logger's stream writer → data parts stream to frontend**
 6) executeResearchPlanTool runs objectives in parallel → researchOrchestrator per objective
 7) **Each research phase emits progress updates (query-gen, searching, analyzing, etc.)**, including optional details.summary (queries→hits→unique) and details.samples (domains/URLs) for UI richness

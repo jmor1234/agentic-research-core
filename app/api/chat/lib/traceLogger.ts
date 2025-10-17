@@ -52,12 +52,23 @@ interface MessageWithParts {
     [key: string]: unknown; // Use unknown instead of any
 }
 
-// Create AsyncLocalStorage instance to hold the logger for the current request context
-const asyncLocalStorage = new AsyncLocalStorage<TraceLogger>();
+// Request context interface for AsyncLocalStorage
+export interface RequestContext {
+    logger: TraceLogger;
+    threadId?: string;
+}
+
+// Create AsyncLocalStorage instance to hold the request context
+export const asyncLocalStorage = new AsyncLocalStorage<RequestContext>();
+
+// Helper function to get the full context for the current async context
+export function getContext(): RequestContext | undefined {
+    return asyncLocalStorage.getStore();
+}
 
 // Helper function to get the logger instance for the current async context
 export function getLogger(): TraceLogger | undefined {
-    return asyncLocalStorage.getStore();
+    return asyncLocalStorage.getStore()?.logger;
 }
 
 // Default section name
@@ -566,7 +577,4 @@ export class TraceLogger {
             console.error(`[TraceLogger] Error writing overview log file ${overviewLogFilePath}:`, err);
         }
     }
-}
-
-// Export the necessary components
-export { asyncLocalStorage }; 
+} 

@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { tool } from "@ai-sdk/provider-utils";
-import { getLogger } from "@/app/api/chat/lib/traceLogger";
+import { getContext } from "@/app/api/chat/lib/traceLogger";
 
 const TOOL_NAME = "researchMemoryTool" as const;
 
-// Note: This is in-memory per server instance and request lifecycle. For
-// durable persistence across instances/devices, back this with a datastore.
-const researchMemory: Array<{ timestamp: string; content: string }> = [];
+// Thread-scoped in-memory storage. Each conversation thread has isolated memory.
+// For durable persistence across server restarts, back this with a datastore.
+const researchMemoryByThread = new Map<string, Array<{ timestamp: string; content: string }>>();
 
 export const researchMemoryTool = tool({
   description:
@@ -19,8 +19,21 @@ export const researchMemoryTool = tool({
       ),
   }),
   execute: async ({ note }: { note: string }) => {
-    const logger = getLogger();
+    const context = getContext();
+    const logger = context?.logger;
+    const threadId = context?.threadId;
+    
     logger?.logToolCallStart(TOOL_NAME, { note });
+
+    // Check if threadId is available
+    if (!threadId) {
+      logger?.logToolCallEnd(TOOL_NAME, { error: "No threadId available" }, null);
+      return {
+        acknowledged: false as const,
+        totalNotes: 0,
+        currentMemory: "Error: Thread context not available",
+      };
+    }
 
     // Emit tool status for UI feedback
     logger?.emitToolStatus({
@@ -28,11 +41,15 @@ export const researchMemoryTool = tool({
       action: 'Recording research note...'
     });
 
+    // Get or initialize thread-specific memory
+    const researchMemory = researchMemoryByThread.get(threadId) ?? [];
+
     const timestamp = new Date().toISOString();
     researchMemory.push({ timestamp, content: note });
+    researchMemoryByThread.set(threadId, researchMemory);
 
-    console.log(`\n📝 [${TOOL_NAME}] Research note recorded:`, note);
-    console.log(`📚 Total research notes: ${researchMemory.length}\n`);
+    console.log(`\n📝 [${TOOL_NAME}] Research note recorded (thread: ${threadId}):`, note);
+    console.log(`📚 Total research notes for thread: ${researchMemory.length}\n`);
 
     const result = {
       acknowledged: true as const,
