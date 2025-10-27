@@ -50,7 +50,7 @@ app/api/chat/
 │   │                           # - **Comprehensive emission methods:**
 │   │                           #   • Research: emitSessionProgress, emitObjectiveProgress, emitPhaseProgress
 │   │                           #   • Extraction: emitExtractionSession, emitExtractionUrl
-│   │                           #   • Tools: emitToolStatus for think/memory tools
+│   │                           #   • Tools: emitToolStatus for think tool
 │   │                           #   • Context: emitContextWarning for persistent context alerts
 │   │                           #   • Operations: emitOperation, emitSearchProgress, emitError
 │   │                           #   • Collections: emitCollectionUpdate(id, { kind, action, total?, items })
@@ -79,13 +79,8 @@ app/api/chat/
     │                                    # - Merges per-objective Markdown reports (lists failures)
     │
     ├── thinkTool/
-    │   └── think-tool.ts        # Private reasoning/scratchpad tool (side-effect-free)
+    │   └── think-tool.ts        # Reasoning space for analysis, planning, and tracking insights
     │                            # - **Emits transient status during thinking**
-    │
-    ├── researchMemoryTool/
-    │   └── researchMemoryTool.ts # In-memory thread-scoped notes (isolated per conversation)
-    │                             # - Thread isolation via RequestContext threadId
-    │                             # - **Emits transient status when recording notes**
     │
     ├── targetedExtractionTool/   # Targeted depth on specific URLs (separate from discovery)
     │   ├── targetedExtractionTool.ts # **Emits extraction session and per-URL progress**

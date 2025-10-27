@@ -4,7 +4,7 @@ import { Loader } from "./loader";
 import { cn } from "@/lib/utils";
 
 export type ToolStatusProps = {
-  toolName: "thinkTool" | "researchMemoryTool";
+  toolName: "thinkTool";
   action: string;
   exiting?: boolean;
   variant?: "spinner" | "dots";
@@ -19,8 +19,7 @@ const Dots = () => (
   </span>
 );
 
-export const ToolStatus = ({ toolName, action, exiting = false, variant = "spinner", className }: ToolStatusProps) => {
-  const label = toolName === "thinkTool" ? "Thinking" : "Recording";
+export const ToolStatus = ({ action, exiting = false, variant = "spinner", className }: ToolStatusProps) => {
   return (
     <div
       className={cn(
@@ -47,7 +46,7 @@ export const ToolStatus = ({ toolName, action, exiting = false, variant = "spinn
           ) : (
             <span className="mr-1 inline-flex w-4 justify-center" aria-hidden="true" />
           )}
-          <span className="font-medium">{label}</span>
+          <span className="font-medium">Thinking</span>
           <span className="opacity-90">
             {action}
             {variant === "dots" && <Dots />}

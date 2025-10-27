@@ -21,7 +21,7 @@ In a world of infinite information, the scarce resource isn't data or even intel
 - State/UI (AI SDK UI + React): `useChat()` orchestrates streaming state; AI Elements render typed parts (text, reasoning, files) and keep UX streaming‑safe. Research UI is Task‑based (pipeline by default, details on demand).
 - **Streaming infrastructure**: `createUIMessageStream` wrapper enables real-time progress updates; AsyncLocalStorage maintains context through tool execution.
 - Tools: domain actions invoked by the agent; inputs/outputs are Zod‑typed; logging captured per request; **progress emissions via TraceLogger's stream writer**. Phase updates can include compact UI metadata via `emitPhaseProgress(details)` – `summary` (queries→hits→unique), `samples` (small sets of domains/URLs), `queries` (chips), `subphase` and `metrics` for analyzing/consolidating. Large sets stream with `emitCollectionUpdate`; curated sources stream via `emitSources`. Inline citations in the final answer are rendered from the model's own markdown links.
-- **Tool status UI**: transient `data-tool-status` events render as a lightweight `ToolStatus` card (think/memory tools). A fallback planning indicator appears when streaming with no other active progress (200 ms deferred show, slide/fade transitions).
+- **Tool status UI**: transient `data-tool-status` events render as a lightweight `ToolStatus` card (think tool). A fallback planning indicator appears when streaming with no other active progress (200 ms deferred show, slide/fade transitions).
 
 ## Agentic principles
 - Two‑world contract: stochastic planner, deterministic tools.
@@ -43,8 +43,7 @@ In a world of infinite information, the scarce resource isn't data or even intel
 - **Extended cognition**: Tools aren't utilities but cognitive prostheses. Each extends a specific mental capacity:
   - executeResearchPlan: Broad attention and pattern detection
   - targetedExtraction: Focused attention and deep analysis
-  - thinkTool: Metacognition and reflection
-  - researchMemory: Working memory expansion
+  - thinkTool: Metacognition, reflection, and insight tracking across research cycles
 - **Information-theoretic pipeline**: Progressive reduction implements lossy compression with semantic preservation. Each stage recompresses information at higher abstraction levels—raw text→facts→findings→insights→understanding. This is Shannon's theory applied to meaning.
 - **Emergent problem-solving**: The system solves problems no component could solve alone. Intelligence emerges from interaction patterns, not individual capabilities. The whole genuinely exceeds the sum of parts.
 - **Cognitive diversity through parallelism**: Parallel research objectives avoid path dependence and confirmation bias. Like parallel constraint satisfaction in cognitive science, multiple interpretations compete until coherence emerges.
@@ -81,8 +80,7 @@ These aren't missing features—they're philosophical commitments to simplicity 
 ## Tooling philosophy
 Tools implement the extended mind thesis—they're not just utilities but extensions of cognitive capabilities:
 
-- **Think**: Private metacognition space for planning and reflection; streams status during deep thinking.
-- **Research memory**: Working memory expansion for cumulative understanding across cycles; streams recording status.
+- **Think**: Metacognition space for planning, reflection, and insight tracking across research cycles; streams status during thinking.
 - **Targeted extraction**: Surgical focused attention for depth on specific sources; streams per-URL progress.
 - **Research orchestrator**: Broad attention implementing breadth→filter→depth→distill→synthesize pipeline; streams multi-objective progress with phase visibility.
 

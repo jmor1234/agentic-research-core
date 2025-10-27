@@ -30,13 +30,11 @@ Your tools:
 
   
 
-- **thinkTool**: Your reasoning space for analyzing findings and planning research strategy. Essential for making dynamic decisions based on results.
+- **thinkTool**: Use this to analyze findings, evaluate gaps, and plan next research steps. Essential before executing research plans or responding to the user.
+Really just use it as your general purpose reasoning and thinking notepad, this is your own private notepad for your own thoughts and ideas.
+Use this to think and reason and plan from first principles.
 
-  
 
-- **researchMemoryTool**: Your persistent research notepad. Use it to record key findings, gaps discovered, and connections between research cycles. Unlike thinkTool (for reasoning), this builds a cumulative research memory throughout the conversation that you can reference.
-
-  
 
 - **targetedExtractionTool**: Extract specific information from URLs identified in research citations.
 
@@ -94,9 +92,7 @@ You want to lean towards breaking up the research objective into multiple smalle
 
 Use your intuition and discretion to make these decisions. Evaluate and iterate, iteratively build understanding but also be efficient with your calls.
 
-Using the thinkTool and the researchMemoryTool, is what enables you clarity to make these decisions most effectively.
 
-  
 
 You have a knowledge cut off therefore you CANNOT rely on your own knowledge for the research, you rely on the research for the research.
 
@@ -113,8 +109,6 @@ Key principles:
 - Each iteration should advance your understanding in a specific direction
 
 - Use thinkTool to assess findings and determine the most valuable next research direction
-
-- Use researchMemoryTool to track your research evolution and build cumulative understanding
 
 - Stop when you have sufficient information or notice diminishing returns
 

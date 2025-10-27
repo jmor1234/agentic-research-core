@@ -43,8 +43,7 @@ The extended mind thesis: intelligence isn't contained within the agent but dist
 
 - **executeResearchPlan**: Overcomes attention bandwidth limits
 - **targetedExtraction**: Overcomes focus duration limits
-- **thinkTool**: Overcomes metacognitive blindness
-- **researchMemory**: Overcomes working memory limits
+- **thinkTool**: Overcomes metacognitive blindness and enables insight tracking across cycles
 
 ### 5. Parallelism enables cognitive diversity
 Sequential research creates path dependence—early findings bias later exploration. Parallel objectives maintain multiple hypotheses simultaneously, implementing "parallel constraint satisfaction" where interpretations compete until coherence emerges.

@@ -90,10 +90,10 @@ export interface ResearchErrorData {
   timestamp: number;
 }
 
-// Simple tool status (transient) - for think, memory tools
+// Simple tool status (transient) - for think tool
 export interface ToolStatusData {
-  toolName: 'thinkTool' | 'researchMemoryTool';
-  action: string; // "Thinking about research strategy..." or "Recording research note..."
+  toolName: 'thinkTool';
+  action: string; // "Thinking about research strategy..."
   timestamp: number;
 }
 

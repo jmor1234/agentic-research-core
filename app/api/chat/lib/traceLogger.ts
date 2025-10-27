@@ -391,9 +391,9 @@ export class TraceLogger {
         });
     }
 
-    // Emit simple tool status (for think, memory tools)
+    // Emit simple tool status (for think tool)
     emitToolStatus(data: {
-        toolName: 'thinkTool' | 'researchMemoryTool';
+        toolName: 'thinkTool';
         action: string;
     }): void {
         if (!this.streamWriter) return;

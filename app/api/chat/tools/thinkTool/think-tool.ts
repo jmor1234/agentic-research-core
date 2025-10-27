@@ -6,12 +6,12 @@ const TOOL_NAME = "thinkTool" as const;
 
 export const thinkTool = tool({
   description:
-    "Your reasoning space for analyzing findings and planning research strategy. Essential for making dynamic decisions based on results.",
+    "Your reasoning space for analyzing findings, planning research strategy, and tracking key insights. Use this to process tool results, evaluate what you've learned, identify gaps, and plan next steps. Really just use it as your general purpose reasoning and thinking notepad, this is your own private notepad for your own thoughts and ideas. Use this to think and reason and plan from first principles.",
   inputSchema: z.object({
     thought: z
       .string()
       .describe(
-        "Your structured reasoning about research decisions, information analysis, or response planning. Be specific about your evaluation of previous results and justification for the next action."
+        "Your structured reasoning - analysis of findings, gaps identified, connections discovered, or strategic planning for next steps."
       ),
   }),
   execute: async ({ thought }: { thought: string }) => {
