@@ -1,3 +1,5 @@
+// components/ai-elements/message.tsx
+
 import {
   Avatar,
   AvatarFallback,
@@ -10,6 +12,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps, HTMLAttributes } from "react";
 import { MessageCopyButton } from "./message-copy";
 import { MessageEditButton } from "./message-edit";
+import { MessagePdfButton } from "./message-pdf-button";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
@@ -78,7 +81,7 @@ export const MessageContent = ({
       {message && (
         <div
           className={cn(
-            "mt-1 flex items-center gap-1 transition-opacity",
+            "mt-1 flex items-center gap-1 transition-opacity duration-200 ease-in-out",
             // On mobile: always visible with proper touch targets
             // On desktop: hidden by default, visible on group hover
             isMobile 
@@ -97,6 +100,13 @@ export const MessageContent = ({
             message={message}
             className={isMobile ? "min-h-[44px] min-w-[44px] p-2" : undefined}
           />
+          {/* Only show PDF button for assistant messages */}
+          {message.role === 'assistant' && (
+            <MessagePdfButton 
+              message={message}
+              className={isMobile ? "min-h-[44px] min-w-[44px] p-2" : undefined}
+            />
+          )}
         </div>
       )}
     </div>

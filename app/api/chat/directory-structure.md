@@ -155,6 +155,34 @@ app/api/chat/
 
 ---
 
+## Other API Routes
+
+app/api/export-pdf/             # PDF Export API Endpoint
+│
+├── route.ts                    # POST endpoint for PDF generation
+│                               # - Accepts markdown from frontend
+│                               # - Strips content before first H1 heading
+│                               # - Converts markdown → HTML via unified pipeline
+│                               # - Generates PDF with Puppeteer (environment-aware)
+│                               # - Returns PDF blob with Content-Disposition header
+│                               # - maxDuration: 60 seconds
+│
+└── lib/
+    ├── markdownProcessor.ts    # H1 extraction and filename sanitization
+    │                           # - extractH1ForFilename(): extracts first H1, sanitizes to filename
+    │                           # - Fallback to timestamp-based filename if no H1
+    ├── markdownToHtml.ts       # Unified markdown → HTML pipeline
+    │                           # - remark-parse → remark-gfm → remark-rehype → rehype-stringify
+    │                           # - Matches frontend GFM support for consistency
+    ├── pdfStyles.ts            # Print-optimized CSS styling
+    │                           # - Prism colors: red headings (#FF0C01), orange tables (#F37521)
+    │                           # - Print break controls, typography, link handling
+    └── generatePdf.ts          # Puppeteer PDF generation
+                                # - Environment-aware: serverless Chromium (Vercel) vs local Puppeteer
+                                # - Letter format, 0.75in margins, printBackground enabled
+
+---
+
 ## Execution flow (high level)
 1) Client → POST /api/chat/route.ts (UIMessage parts) → createUIMessageStream wrapper → streamText
 2) Route applies three-tier caching: tools (cached 1h) + system (stable cached, dynamic fresh) + conversation history (cached 5m)
@@ -166,6 +194,7 @@ app/api/chat/
 8) Orchestrator phases log summaries (duration_ms, counts) and provide small sample URLs for visibility
 9) Final synthesis returns Markdown report → route streams to client (reasoning included) + cache metrics (USD costs, efficiency)
 10) **Frontend onData callback updates ResearchState → ResearchProgress component renders**
+11) **PDF export**: User clicks PDF button → POST /api/export-pdf → markdown cleaned (strips pre-H1 content) → HTML → PDF → browser download
 
 Notes:
 - All LLM phases wrapped with timeout + retry (withRetry): per-phase timeouts, exponential backoff, error classification.

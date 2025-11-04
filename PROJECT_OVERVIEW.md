@@ -112,6 +112,7 @@ Each tool solves a specific cognitive limitation while preserving the primary ag
 - Editing is safe and predictable; only one edit at a time; guard during streaming.
 - Multimodal is first‑class: images and transcribed voice flow through the same pipeline.
 - **Usability polish**: user-bubble link visibility is guaranteed (bubble‑aware link styles); micro‑feedback during planning avoids stale states.
+- **PDF export**: Assistant messages can be exported as professionally formatted PDFs; content before first H1 is excluded; filename derived from H1 heading; print-optimized styling with Prism colors (red headings, orange tables).
 
 ## What to change without breaking posture
 - Swap models/providers: the engine abstracts provider specifics.

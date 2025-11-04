@@ -60,7 +60,7 @@ export const MessageCopyButton = ({
   const button = (
     <Button
       className={cn(
-        "size-8 p-0 text-muted-foreground hover:text-foreground",
+        "size-8 p-0 text-muted-foreground hover:text-foreground cursor-pointer transition-colors",
         className
       )}
       onClick={copyToClipboard}

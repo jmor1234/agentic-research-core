@@ -60,7 +60,13 @@ components/
 │
 ├── ai-elements/                # Streaming-aware building blocks (used by chat UI)
 │   ├── conversation.tsx        # Provides chat container + context
-│   ├── message.tsx             # Role-aware container + hover actions
+│   ├── message.tsx             # Role-aware container + hover actions (edit/copy/PDF buttons)
+│   ├── message-copy.tsx        # Copy button for messages (excludes reasoning)
+│   ├── message-edit.tsx        # Edit button and form for message editing
+│   ├── message-pdf-button.tsx  # PDF export button (assistant messages only)
+│   │                           # - Calls /api/export-pdf endpoint
+│   │                           # - Loading state with spinner
+│   │                           # - Triggers browser download with H1-based filename
 │   ├── response.tsx            # Streams assistant text (markdown renderer)
 │   ├── reasoning.tsx           # Streams visible reasoning (auto-open/close)
 │   ├── tool.tsx                # (Private) tool parts, not rendered by default
@@ -121,9 +127,10 @@ hooks/
 2) layout.tsx renders shell (sidebar + content area)
 3) [threadId]/page.tsx renders <ThreadChat />
 4) ThreadChat uses useChat() to send messages and stream parts back (text, reasoning, files)
-5) AI Elements render streaming parts; message actions (copy/edit) are hover-revealed and streaming-safe
-6) On completion (status==='ready'), snapshot UIMessage[] to IndexedDB via thread-store
-7) Rehydrate snapshots on load/switch; edits truncate/branch per AI SDK v5 patterns
+5) AI Elements render streaming parts; message actions (copy/edit/PDF) are hover-revealed and streaming-safe
+6) PDF export: Click PDF button → extracts markdown (excludes reasoning) → POST /api/export-pdf → downloads PDF with H1-based filename
+7) On completion (status==='ready'), snapshot UIMessage[] to IndexedDB via thread-store
+8) Rehydrate snapshots on load/switch; edits truncate/branch per AI SDK v5 patterns
 
 ---
 
@@ -147,7 +154,8 @@ hooks/
 - useChat() manages streaming states (idle→loading→streaming→idle)
 - Edit controls hidden while streaming; single edit active at a time
 - Copy excludes reasoning by default; citations rendered via ai-elements/sources when present
- - Planning gaps are covered by `ToolStatus` with a 200 ms deferred show to avoid flash; exits animate
+- PDF export excludes reasoning and content before first H1; generates print-optimized PDFs with Prism styling
+- Planning gaps are covered by `ToolStatus` with a 200 ms deferred show to avoid flash; exits animate
 
 ---
 
