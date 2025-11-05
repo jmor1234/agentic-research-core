@@ -3,6 +3,177 @@
 ## What this system is
 A cognitive architecture for knowledge work that transforms infinite information into relevant understanding. Not a search aggregator but a reasoning system that implements hierarchical attention management through distributed intelligence. The system doesn't try to be omniscient—it tries to be wise. Inputs flow through specialized cognitive tools; outputs emerge as streaming understanding.
 
+## Request Lifecycle: Concrete Example
+
+**User asks**: "What are the latest developments in quantum computing?"
+
+### 1. Frontend Entry (`app/chat/thread-chat.tsx`)
+- `useChat()` sends message to `/api/chat`
+- `onData` callback waits for streaming parts (text, reasoning, data)
+
+### 2. Route Entry (`app/api/chat/route.ts`)
+- Checks context limits (100k hard cap via `tokenEconomics.getPersistentContextSize()`)
+- Initializes 3-tier caching (tools → system prompt → conversation history)
+- Wraps `streamText` with `createUIMessageStream` for progress streaming
+- Injects stream writer into `TraceLogger` via AsyncLocalStorage
+
+### 3. Primary Agent (Claude via AI SDK)
+- Sees `systemPrompt` + tool schemas
+- Plans research strategy
+- Calls `executeResearchPlanTool` with structured input:
+  - `focusedObjective`: "Latest quantum computing developments"
+  - `focusAreas`: ["hardware advances", "algorithm breakthroughs", "commercial applications"]
+  - `keyEntities`: ["quantum supremacy", "error correction", "qubit coherence"]
+  - `recommendedCategories`: ["research paper", "company", "news"] (strings)
+  - `rationale`: "Need comprehensive view across hardware, theory, and industry"
+
+### 4. Coordination Layer (`tools/executeResearchPlanTool/executeResearchPlanTool.ts`)
+- **Schema transformation** (external → internal):
+  - Field rename: `timeConstraints` → `timeContext`
+  - Type cast: `recommendedCategories` string[] → `EXA_CATEGORIES[]`
+  - Creates `ResearchPlan` matching orchestrator's domain contract
+- Spawns parallel orchestrators (`Promise.allSettled` for graceful degradation)
+- Streams session/objective progress: `logger.emitSessionProgress()`, `logger.emitObjectiveProgress()`
+
+### 5. Orchestrator Pipeline (`tools/researchOrchestratorTool/researchOrchestrator.ts`)
+
+Per objective, executes 7 sequential phases:
+
+#### Phase 1: Query Generation (`queryGeneration/agent.ts`)
+- **What**: Claude generates 8-12 optimized search queries
+- **Output**: `{ keywordQueries: [...], neuralQueries: [...] }`
+- **Streaming**: `emitPhaseProgress('query-generation', { queries: [...] })` → UI shows query chips
+
+#### Phase 2: Exa Search (`exaSearch/executor.ts` + `exaClient.ts`)
+- **What**: Execute queries in parallel batches (rate-limited 12.5 QPS)
+- **How**: Batches of 5 queries, 80ms spacing between calls
+- **Output**: 50-100 search hits with URLs + metadata
+- **Streaming**: 
+  - `emitPhaseProgress('searching', { summary: 'queries→hits→unique', samples: [domains] })`
+  - `emitCollectionUpdate('search_hits', { action: 'add', items: [...] })`
+
+#### Phase 3: URL Canonicalization & Dedup (`researchOrchestrator.ts`)
+- **What**: Normalize URLs (lowercase domains, remove tracking params, remove fragments)
+- **Why**: Prevent duplicate fetches for same content
+- **Output**: 20-30 unique URLs
+- **Streaming**: `emitCollectionUpdate('unique_urls', { action: 'set', total, items: [...] })`
+
+#### Phase 4: Full-Text Fetch (`exaSearch/exaClient.ts`)
+- **What**: Batch `getContents()` for all unique URLs
+- **How**: Single API call with all URLs (up to 100)
+- **Output**: Full text content per URL
+- **Streaming**: `emitCollectionUpdate('retrieved', { action: 'set', total, items: [...] })`
+
+#### Phase 5: Signal Quality Assessment (`signalQualityAssessment/agent.ts`)
+- **What**: Gemini 2.5 Flash judges relevance on **full text** (not snippets)
+- **Decision**: Binary (high signal: true/false) + rationale
+- **Output**: 5-10 high-signal documents (aggressive filter: ~70-80% dropped)
+- **Streaming**: `emitCollectionUpdate('high_signal', { action: 'add', items: [...] })`
+
+#### Phase 6: Content Analysis (`contentAnalysis/agent.ts`)
+- **What**: Gemini extracts structured findings + evidence from high-signal docs
+- **Output**: `{ findings: [...], evidence: [...], summary: string }` per doc
+- **Concurrency**: 3 parallel calls, 500ms between batches
+- **Streaming**: `emitPhaseProgress('analyzing', { subphase: 'analyzing', metrics: { analyzed: N } })`
+
+#### Phase 7: Consolidation (`researchConsolidation/agent.ts`)
+- **What**: Gemini removes redundancy across analyses
+- **Why**: Many sources say similar things; extract unique contributions only
+- **Output**: Minimal essential findings (brutal compression)
+- **Streaming**: `emitPhaseProgress('consolidating', { subphase: 'consolidating', metrics: { consolidated: N } })`
+
+#### Phase 8: Final Synthesis (`finalSynthesis/agent.ts`)
+- **What**: Claude generates final Markdown report from consolidated findings
+- **Format**: Narrative with inline citations `[Title](URL)`
+- **Output**: `{ finalDocument: string }`
+- **Sources**: `emitSources({ items: [{ url, title, favicon }] })` → populates Sources drawer
+
+### 6. Report Consolidation (`executeResearchPlanTool.ts`)
+- Merges reports from all parallel objectives
+- Handles partial failures: lists failed objectives with error messages
+- Emits final session status: `emitSessionProgress({ status: 'complete', completedObjectives: N })`
+
+### 7. Streaming Response (`route.ts` → `createUIMessageStream`)
+- **Text parts**: Stream as Claude generates (word-by-word)
+- **Reasoning parts**: Stream separately (extended thinking, if available)
+- **Data parts**: Real-time progress updates (session, objectives, phases, collections, sources)
+- All flow through single stream to frontend via Server-Sent Events
+
+### 8. UI Rendering (`app/chat/thread-chat.tsx` → `components/research-progress.tsx`)
+- **onData callback** updates `ResearchState`:
+  - Sessions (starting → active → complete)
+  - Objectives (pending → active → complete)
+  - Phases (query-generation → searching → analyzing → etc.)
+  - Collections (queries, search hits, unique URLs, high signal docs)
+  - Sources (curated for drawer)
+- **ResearchProgress** renders Task-based pipeline:
+  - Objective step: shows objective + chips (entities, focus areas, categories)
+  - Query-generation: shows query chips
+  - Searching: shows summary (queries→hits→unique) + sample domains
+  - Progressive disclosure: "Details" view on demand
+- **Message bubbles** render final text with inline citations
+
+### 9. Persistence (`lib/thread-store.ts`)
+- **Trigger**: `status === 'ready'` (streaming complete)
+- **What**: Snapshot `UIMessage[]` to IndexedDB
+- **Scope**: Only finalized exchanges (no partial streams)
+- **Per thread**: Thread ID from URL params
+
+### The Information Funnel
+
+```
+User Query
+    ↓
+10-15 generated queries
+    ↓
+50-100 search hits
+    ↓
+20-30 unique URLs
+    ↓
+20-30 full-text documents
+    ↓
+5-10 high-signal documents (SQA filter: ~70-80% dropped)
+    ↓
+5-10 analyzed documents (findings + evidence)
+    ↓
+1 consolidated document (redundancy removed)
+    ↓
+1 synthesized report (narrative + citations)
+    ↓
+Streamed answer to user
+```
+
+**Compression ratio**: 50-100 URLs → 1 coherent answer (50-100× semantic compression)
+
+### Key Transformation Points
+
+1. **External → Internal schema** (executeResearchPlanTool.ts:104-111)
+   - LLM-friendly interface → strict domain contract
+   
+2. **Search hits → Full text** (exaSearch phase 2 → phase 4)
+   - Discovery (metadata) → Content (full text for reasoning)
+   
+3. **Full text → High signal** (SQA phase)
+   - Relevance filtering on full content (not snippets)
+   - Binary decision: ~70-80% dropped
+   
+4. **Analyses → Consolidated** (Consolidation phase)
+   - Redundancy removal across multiple sources
+   - Extract unique contributions only
+   
+5. **Consolidated → Narrative** (Synthesis phase)
+   - Structured findings → coherent report
+   - Inline citations from canonicalized URLs
+
+### Streaming Architecture Insight
+
+Every long-running phase emits progress via `TraceLogger`:
+- `emitPhaseProgress()`: Phase boundaries, subphase updates, metrics
+- `emitCollectionUpdate()`: Incremental list updates (queries, URLs, docs)
+- `emitSources()`: Curated sources for UI drawer
+
+Stream writer injected via AsyncLocalStorage maintains context through async tool execution. UI never waits silently—every operation provides real-time feedback.
+
 ## The fundamental insight
 In a world of infinite information, the scarce resource isn't data or even intelligence—it's **judgment about what matters**. This system solves the information-to-understanding gap by accepting that complete information is impossible and pursuing relevant understanding instead.
 
