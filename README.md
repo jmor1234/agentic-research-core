@@ -23,7 +23,7 @@ This system addresses three limitations in public deep research offerings (OpenA
 - One-size-fits-all approach that can't adapt to different business contexts
 
 **3. Traditional Search Infrastructure**
-- Public offerings use internal index's or traditional search APIs
+- Public offerings use internal indexes or traditional search APIs
 - This system uses Exa, built specifically for AI agents with neural + keyword hybrid search
 - Exa returns pre-cleaned markdown content and handles complex natural language queries that traditional APIs were not built to handle
 
