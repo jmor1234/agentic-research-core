@@ -105,7 +105,7 @@ export async function POST(req: Request) {
 
         // Stream with clean configuration (preserving all existing config)
         const result = streamText({
-          model: anthropic('claude-sonnet-4-5-20250929'),
+          model: anthropic('claude-opus-4-5-20251101'),
           messages: initialMessages,
           tools: cachedTools,
           stopWhen: stepCountIs(50),
