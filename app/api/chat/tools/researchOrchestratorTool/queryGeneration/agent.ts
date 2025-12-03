@@ -1,5 +1,5 @@
 import { generateObject } from 'ai';
-import { google } from '@ai-sdk/google';
+import { anthropic } from '@ai-sdk/anthropic';
 import { getLogger } from '@/app/api/chat/lib/traceLogger';
 import { QueryGenerationPromptInput } from './types';
 import { queryGenerationOutputSchema, QueryGenerationOutput } from './schema';
@@ -43,7 +43,7 @@ Focus Areas: ${input.focusAreas.length} areas defined
     const { object: result, usage } = await withRetry(
       (signal) =>
         generateObject({
-          model: google('gemini-2.5-flash-lite-preview-09-2025'),
+          model: anthropic('claude-haiku-4-5-20251001'),
           schema: queryGenerationOutputSchema,
           prompt: getQueryGenerationPrompt(inputWithDefaults),
           abortSignal: signal,

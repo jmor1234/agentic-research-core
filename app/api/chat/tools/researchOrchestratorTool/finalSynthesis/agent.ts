@@ -1,5 +1,5 @@
 import { generateText } from 'ai';
-import { google } from '@ai-sdk/google';
+import { anthropic } from '@ai-sdk/anthropic';
 import { getLogger } from '@/app/api/chat/lib/traceLogger';
 import { FinalSynthesisAgentInput } from './types';
 import type { FinalSynthesisAgentOutput } from './types';
@@ -8,7 +8,7 @@ import { withRetry } from '@/app/api/chat/lib/llmRetry';
 import { getPhaseTimeoutMs } from '@/app/api/chat/lib/retryConfig';
 
 const TOOL_NAME = 'finalSynthesisAgent';
-const LLM_MODEL_NAME = 'gemini-2.5-flash-preview-09-2025';
+const LLM_MODEL_NAME = 'claude-haiku-4-5-20251001';
 
 export async function generateFinalReport(
   input: FinalSynthesisAgentInput
@@ -27,7 +27,7 @@ export async function generateFinalReport(
     const { text, usage } = await withRetry(
       (signal) =>
         generateText({
-          model: google(LLM_MODEL_NAME),
+          model: anthropic(LLM_MODEL_NAME),
           prompt: getFinalSynthesisPrompt(input),
           abortSignal: signal,
         }),
