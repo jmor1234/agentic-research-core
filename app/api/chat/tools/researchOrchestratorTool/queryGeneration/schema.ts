@@ -1,17 +1,24 @@
 import { z } from 'zod';
 
+const querySchema = z.object({
+  query: z.string().describe(
+    'Rich semantic description of the ideal document to find. Describe what the document would contain, argue, or demonstrate.'
+  ),
+  includeText: z.string().optional().describe(
+    'Specific term that MUST appear in results. Use for jargon, proper nouns, or technical terms. Maximum 5 words.'
+  ),
+  excludeText: z.string().optional().describe(
+    'Term that MUST NOT appear in results. Use to filter noise. Maximum 5 words.'
+  ),
+});
+
 export const queryGenerationOutputSchema = z.object({
   queryStrategyRationale: z.string().describe(
-    'Brief explanation of the query selection strategy and its relevance to the research goal.'
+    'Brief explanation of the query strategy for this research objective.'
   ),
-  keywordQueries: z.array(z.string()).describe(
-    'Concise keyword-based queries optimized for Exa API searches.'
+  queries: z.array(querySchema).describe(
+    'Search queries that comprehensively cover the research objective.'
   ),
-  neuralQueries: z.array(z.string()).describe(
-    "Natural language queries more descriptive or conceptual optimized for Exa's semantic search capabilities."
-  ),
-}).describe('Generated queries and rationale optimized for a specific research sub-task using Exa API.');
+});
 
 export type QueryGenerationOutput = z.infer<typeof queryGenerationOutputSchema>;
-
-

@@ -77,41 +77,46 @@ interface ExaSDKSearchOptions {
   endCrawlDate?: string;
   startPublishedDate?: string;
   endPublishedDate?: string;
-  useAutoprompt?: boolean;
-  type?: 'keyword' | 'neural' | 'auto';
+  type?: 'auto';
   category?: ExaCategory;
+  includeText?: string;  // Exact text that MUST appear in results
+  excludeText?: string;  // Exact text that MUST NOT appear in results
+  text?: boolean;        // Opt out of content retrieval (SDK returns content by default)
 }
 
 /**
  * Executes a search query using the Exa SDK and returns processed results.
- * 
+ *
  * This is the discovery phase: we get URLs + metadata, not full content yet.
- * 
+ *
  * Key features:
- * - Supports both keyword (precise) and neural (semantic) search
- * - Autoprompt enhances neural queries for better semantic understanding
+ * - Uses 'auto' type for intelligent routing between search methods
  * - Category filtering narrows domain (e.g., research papers, companies)
+ * - includeText/excludeText for exact phrase filtering
  * - Date constraints filter by publication recency
  * - Rate-limited to respect API constraints
- * 
+ *
  * Returns: Array of search hits with URLs, titles, and Exa relevance scores
  */
 export async function searchExa(
-  config: ExaSearchConfig,
-  useAutopromptFlag: boolean
+  config: ExaSearchConfig
 ): Promise<ExaSearchHit[]> {
   const logger = getLogger();
   const toolName = 'ExaSearchClient';
 
   // Build Exa SDK options from our config
+  // text: false opts out of content retrieval (SDK returns content by default since Oct 2025)
+  // We fetch content separately after URL deduplication for efficiency
   const sdkOptions: ExaSDKSearchOptions = {
     numResults: config.numResults,
-    type: config.type, // 'keyword' or 'neural'
-    useAutoprompt: useAutopromptFlag, // Enhances neural queries
+    type: config.type,
+    text: false,
   };
-  if (config.category) sdkOptions.category = config.category; // Domain filter
+  if (config.category) sdkOptions.category = config.category;
   if (config.startPublishedDate) sdkOptions.startPublishedDate = config.startPublishedDate;
   if (config.endPublishedDate) sdkOptions.endPublishedDate = config.endPublishedDate;
+  if (config.includeText) sdkOptions.includeText = config.includeText;
+  if (config.excludeText) sdkOptions.excludeText = config.excludeText;
 
   logger?.logToolInternalStep(toolName, 'EXA_SEARCH_API_CALL_START', {
     query: config.query,

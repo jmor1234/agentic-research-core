@@ -134,20 +134,17 @@ export async function orchestrateResearchExecution(
       : undefined,
   });
 
-  if (!generatedQueries || (generatedQueries.keywordQueries.length === 0 && generatedQueries.neuralQueries.length === 0)) {
+  if (!generatedQueries || generatedQueries.queries.length === 0) {
     logger?.logToolInternalStep('ResearchOrchestrator', 'EMPTY_QUERY_GENERATION', {});
     emitPhaseProgress('query-generation', 'error', 0.1);
     throw new Error('No queries generated for the research objective');
   }
   // Emit full query list for Details view; UI will cap display in Pipeline
-  const totalQueries = generatedQueries.keywordQueries.length + generatedQueries.neuralQueries.length;
-  const allQueries: string[] = [
-    ...generatedQueries.keywordQueries,
-    ...generatedQueries.neuralQueries,
-  ];
+  const totalQueries = generatedQueries.queries.length;
+  const allQueryStrings = generatedQueries.queries.map(q => q.query);
   emitPhaseProgress('query-generation', 'complete', 0.2, {
     description: `Generated ${totalQueries} search queries`,
-    queries: allQueries,
+    queries: allQueryStrings,
   });
   logger?.emitOperation(`Generated ${totalQueries} search queries`, { phase: 'query-generation' });
 

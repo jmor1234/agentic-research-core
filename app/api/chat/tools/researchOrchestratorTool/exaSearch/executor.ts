@@ -14,28 +14,30 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 interface ExaExecutionTask {
   focusedObjective: string;
   originalQuery: string;
-  queryType: 'keyword' | 'neural'; // Keyword = precise matching, Neural = semantic understanding
+  queryType: 'auto'; // Exa's intelligent routing handles search method selection
   recommendedCategory?: ExaCategory; // Exa's domain filtering (e.g., "research paper", "company")
   timeContext?: ResearchPlan['timeContext']; // Temporal constraints (recency/date ranges)
+  includeText?: string; // Exact text that MUST appear in results (up to 5 words)
+  excludeText?: string; // Exact text that MUST NOT appear in results (up to 5 words)
 }
 
 /**
  * Orchestrates parallel Exa searches across multiple queries.
- * 
+ *
  * Core responsibilities:
- * - Execute all keyword + neural queries with controlled concurrency
+ * - Execute all queries with controlled concurrency
  * - Apply category and time filters from research plan
+ * - Pass per-query precision filters (includeText/excludeText) to Exa
  * - Batch queries to respect rate limits while maximizing throughput
- * - Gracefully handle individual query failures (Promise.all, not allSettled at batch level)
- * 
+ * - Gracefully handle individual query failures
+ *
  * Why batching: Exa has rate limits (~15 QPS); we batch to stay well below while keeping latency low.
- * Why both query types: Keyword finds precise matches, neural finds semantic relevance.
  */
 export async function orchestrateInitialExaSearch({
   generatedQueries,
   researchPlan,
 }: {
-  generatedQueries: { keywordQueries: string[]; neuralQueries: string[] };
+  generatedQueries: { queries: Array<{ query: string; includeText?: string; excludeText?: string }> };
   researchPlan: ResearchPlan;
 }): Promise<SingleExaQueryOutcome[]> {
   const logger = getLogger();
@@ -44,29 +46,30 @@ export async function orchestrateInitialExaSearch({
 
   logger?.logToolInternalStep('ResearchOrchestrator', `START_${phaseName.toUpperCase()}`, {
     researchMainObjective: researchPlan.focusedObjective,
-    keywordQueriesCount: generatedQueries.keywordQueries.length,
-    neuralQueriesCount: generatedQueries.neuralQueries.length,
+    queriesCount: generatedQueries.queries.length,
     concurrencyLimit: CONCURRENT_EXA_CALLS_LIMIT,
   });
   console.log(`\n🔄 [ResearchOrchestrator] Starting ${phaseName} for research objective. Concurrency: ${CONCURRENT_EXA_CALLS_LIMIT} calls per batch.`);
 
-  // Build task list: combine all keyword + neural queries with shared context
-  // Each task is independent and can be executed in parallel
+  // Build task list from queries with shared context
   const allTasksToExecute: ExaExecutionTask[] = [];
   const taskBase = {
     focusedObjective: researchPlan.focusedObjective,
-    recommendedCategory: researchPlan.recommendedCategories?.[0], // Use first category as primary filter
+    recommendedCategory: researchPlan.recommendedCategories?.[0],
     timeContext: researchPlan.timeContext,
   };
 
   // Transform queries into executable tasks
-  generatedQueries.keywordQueries.forEach((q) =>
-    allTasksToExecute.push({ ...taskBase, originalQuery: q, queryType: 'keyword' })
+  generatedQueries.queries.forEach((q) =>
+    allTasksToExecute.push({
+      ...taskBase,
+      originalQuery: q.query,
+      queryType: 'auto',
+      includeText: q.includeText,
+      excludeText: q.excludeText,
+    })
   );
-  generatedQueries.neuralQueries.forEach((q) =>
-    allTasksToExecute.push({ ...taskBase, originalQuery: q, queryType: 'neural' })
-  );
-  console.log(`  ➡️ Total queries to execute: ${allTasksToExecute.length} (${generatedQueries.keywordQueries.length} keyword, ${generatedQueries.neuralQueries.length} neural)`);
+  console.log(`  ➡️ Total queries to execute: ${allTasksToExecute.length}`);
 
   // Execute queries in controlled batches to respect rate limits
   // Pattern: Process chunk → wait → next chunk (ensures we never exceed API rate limits)
@@ -84,6 +87,8 @@ export async function orchestrateInitialExaSearch({
         category: task.recommendedCategory, // Domain filter (e.g., "research paper")
         startPublishedDate: task.timeContext?.startDate, // Temporal constraints
         endPublishedDate: task.timeContext?.endDate,
+        includeText: task.includeText, // Exact text filtering
+        excludeText: task.excludeText, // Exact text exclusion
       };
 
       logger?.logToolInternalStep('ResearchOrchestrator', 'PREPARE_EXA_CALL', {
@@ -92,19 +97,17 @@ export async function orchestrateInitialExaSearch({
         queryType: task.queryType,
         config: currentExaConfig,
       });
-      console.log(`      🚀 [${phaseName}] Preparing ${task.queryType} query: "${task.originalQuery}"`);
+      console.log(`      🚀 [${phaseName}] Preparing query: "${task.originalQuery.substring(0, 80)}..."`);
 
       try {
-        // Autoprompt enhances neural queries; keyword queries stay literal
-        const useAutopromptFlag = task.queryType === 'neural';
-        const results: ExaSearchHit[] = await searchExa(currentExaConfig, useAutopromptFlag);
+        const results: ExaSearchHit[] = await searchExa(currentExaConfig);
         logger?.logToolInternalStep('ResearchOrchestrator', 'EXA_API_CALL_SUCCESS', {
           focusedObjective: task.focusedObjective,
           query: task.originalQuery,
           queryType: task.queryType,
           resultsCount: results.length,
         });
-        console.log(`      ✅ [${phaseName}] SUCCESS for ${task.queryType} query "${task.originalQuery}". Got ${results.length} results.`);
+        console.log(`      ✅ [${phaseName}] SUCCESS: ${results.length} results for "${task.originalQuery.substring(0, 60)}..."`);
 
         // Return success outcome with results
         return {
@@ -125,7 +128,7 @@ export async function orchestrateInitialExaSearch({
           queryType: task.queryType,
           error: { message: e.message, name: e.name, stack: e.stack?.substring(0, 200) },
         });
-        console.error(`      ❌ [${phaseName}] ERROR for ${task.queryType} query "${task.originalQuery}":`, e.message);
+        console.error(`      ❌ [${phaseName}] ERROR for "${task.originalQuery.substring(0, 60)}...":`, e.message);
         
         // Return failure outcome (still a valid outcome, just with success: false)
         return {

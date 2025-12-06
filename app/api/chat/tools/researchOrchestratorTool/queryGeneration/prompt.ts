@@ -5,14 +5,21 @@ export const getQueryGenerationPrompt = ({
   focusAreas,
   keyEntities,
   currentDate,
-  recommendedCategories,
-  timeConstraints,
 }: QueryGenerationPromptInput): string => {
   return `
-You are a query generation specialist. Create a strategic combination of keyword and neural queries for the Exa search API.
+Generate search queries for Exa's semantic search API.
 
-Current date: ${currentDate}
-If you need up-to-date information, consider adding the year 2025 explicitly.
+The key insight: Exa matches queries against document meaning, not keywords. Describe the ideal document you want to find — what it would contain, argue, or demonstrate. Use the full expressiveness available.
+
+Precision filters (includeText/excludeText) are optional. Use them when:
+- A specific term is critical and semantic matching alone might miss it
+- You need to filter out a common noise pattern
+
+Most queries won't need filters. The semantic description does the heavy lifting.
+
+Note: Category filtering and date constraints are handled separately. Do not include them in queries.
+
+---
 
 Research objective: "${focusedObjective}"
 
@@ -21,18 +28,6 @@ ${focusAreas.map((area) => `- ${area}`).join('\n')}
 
 Key entities: ${keyEntities.join(', ')}
 
-${timeConstraints ? `Time constraints: ${timeConstraints.startDate ? `from ${timeConstraints.startDate}` : ''} ${timeConstraints.endDate ? `to ${timeConstraints.endDate}` : ''} (recency: ${timeConstraints.recencyRequired})` : ''}
-
-${recommendedCategories?.length ? `Recommended categories: ${recommendedCategories.join(', ')}` : ''}
-
-Your task:
-Generate two complementary query sets that together comprehensively address the research objective.
-
-- Neural queries: full sentences and nuanced questions that capture relationships and conceptual meaning.
-- Keyword queries: concise, high-signal token combinations.
-
-Ensure combined coverage addresses all essential aspects of the objective from different angles.
+Current date: ${currentDate}
 `;
 };
-
-

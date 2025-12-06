@@ -5,11 +5,13 @@ export { EXA_CATEGORIES };
 
 export interface ExaSearchConfig {
   query: string;
-  type: 'keyword' | 'neural';
+  type: 'auto';
   numResults: number;
   category?: ExaCategory;
   startPublishedDate?: string; // YYYY-MM-DD
   endPublishedDate?: string;   // YYYY-MM-DD
+  includeText?: string;        // Term that MUST appear (up to 5 words)
+  excludeText?: string;        // Term that MUST NOT appear (up to 5 words)
 }
 
 export interface ExaSearchHit {
@@ -23,7 +25,7 @@ export interface ExaSearchHit {
 export interface SingleExaQueryOutcome {
   focusedObjective: string;
   originalQuery: string;
-  queryType: 'keyword' | 'neural';
+  queryType: 'auto';
   configUsed: ExaSearchConfig;
   success: boolean;
   results?: ExaSearchHit[];

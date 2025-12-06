@@ -43,7 +43,7 @@ Focus Areas: ${input.focusAreas.length} areas defined
     const { object: result, usage } = await withRetry(
       (signal) =>
         generateObject({
-          model: anthropic('claude-haiku-4-5-20251001'),
+          model: anthropic('claude-opus-4-5-20251101'),
           schema: queryGenerationOutputSchema,
           prompt: getQueryGenerationPrompt(inputWithDefaults),
           abortSignal: signal,
@@ -53,27 +53,19 @@ Focus Areas: ${input.focusAreas.length} areas defined
 
     queryResult = result as QueryGenerationOutput;
     logger?.logToolInternalStep(TOOL_NAME, 'GENERATE_QUERIES_SUCCESS', {
-      keywordQueryCount: queryResult.keywordQueries.length,
-      neuralQueryCount: queryResult.neuralQueries.length,
+      queryCount: queryResult.queries.length,
       usage,
     });
 
-    console.log(`   [${TOOL_NAME}] Successfully generated queries. 📊 Tokens: ${usage.inputTokens?.toLocaleString?.() ?? 'n/a'} in / ${usage.outputTokens?.toLocaleString?.() ?? 'n/a'} out / ${(usage.totalTokens as number | undefined) ?? 'n/a'} total`);
-    console.log(`   - Keyword Queries: ${queryResult.keywordQueries.length}`);
-    console.log(`   - Neural Queries: ${queryResult.neuralQueries.length}`);
+    console.log(`   [${TOOL_NAME}] Successfully generated ${queryResult.queries.length} queries. 📊 Tokens: ${usage.inputTokens?.toLocaleString?.() ?? 'n/a'} in / ${usage.outputTokens?.toLocaleString?.() ?? 'n/a'} out / ${(usage.totalTokens as number | undefined) ?? 'n/a'} total`);
 
-    if (queryResult.keywordQueries.length > 0) {
-      console.log(`   - Keyword Queries:`);
-      queryResult.keywordQueries.forEach((query, index) => {
-        console.log(`     ${index + 1}. "${query}"`);
-      });
-    }
-    if (queryResult.neuralQueries.length > 0) {
-      console.log(`   - Neural Queries:`);
-      queryResult.neuralQueries.forEach((query, index) => {
-        console.log(`     ${index + 1}. "${query}"`);
-      });
-    }
+    queryResult.queries.forEach((q, index) => {
+      const filters = [
+        q.includeText ? `+${q.includeText}` : null,
+        q.excludeText ? `-${q.excludeText}` : null,
+      ].filter(Boolean).join(' ');
+      console.log(`     ${index + 1}. "${q.query.substring(0, 80)}..."${filters ? ` [${filters}]` : ''}`);
+    });
   } catch (e) {
     error = e;
     logger?.logToolInternalStep(TOOL_NAME, 'GENERATE_QUERIES_ERROR', {
