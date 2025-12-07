@@ -56,7 +56,7 @@ Updated to unified query structure with per-query filters, semantic paradigm pro
 
 ---
 
-## Phase 2: Architecture Overhaul (Deep Search + Opus Assessment)
+## Phase 2: Architecture Overhaul
 
 ### The Core Insight
 
@@ -64,44 +64,104 @@ The current pipeline has structural inefficiencies:
 - **SQA + Content Analysis both read full text** — Two LLM calls, same input, related judgment
 - **Per-document processing in isolation** — No cross-document awareness
 - **Small models at critical decision points** — Gemini Flash-Lite makes judgment calls where signal can be lost
+- **Two-tool workflow at primary agent level** — Primary agent must orchestrate breadth (executeResearchPlanTool) then depth (targetedExtractionTool) separately
 
 ### The New Architecture
 
 **Old Pipeline:**
 ```
-Query Gen (Opus) → N × Exa auto search → Dedup → Full Text Fetch → SQA → Content Analysis → Consolidation → Synthesis
+Primary Agent decides:
+├── executeResearchPlanTool (breadth)
+│   └── Query Gen → N × auto search → Dedup → Full Text Fetch → SQA → Analysis → Consolidation → Synthesis
+└── targetedExtractionTool (depth) — called separately when needed
+    └── Primary agent decides crawl options
 ```
 
 **New Pipeline:**
 ```
-Query Gen (Opus) → 1 × Exa Deep Search → Opus Assessment → Selective Full Text + Sonnet Extraction → Opus Synthesis
+Primary Agent calls:
+└── executeResearchPlanTool (breadth + depth unified)
+    └── Query Gen → Deep Search → Opus Assessment → Selective Extraction (with crawl) → Opus Synthesis
 ```
 
 **Key Principles:**
 1. **Smart model sees everything** — Opus reads all context summaries, makes strategic decisions
 2. **Selective investment** — Only fetch full text for docs worth deep extraction
-3. **Per-doc objectives** — Opus creates specific extraction focus for each doc
-4. **Simpler pipeline** — Fewer stages, cleaner flow, mirrors human research workflow
+3. **Per-doc objectives + crawl decisions** — Opus creates specific extraction focus and crawl strategy for each doc
+4. **Simpler primary agent** — One tool handles comprehensive research; no separate depth tool
+5. **Simpler pipeline** — Fewer stages, cleaner flow, mirrors human research workflow
 
 ---
 
-## Pending Changes: Query Generation for Deep Search
+## Primary Agent Changes
+
+### Tool Consolidation
+
+**Before:** Primary agent has 3 tools
+- `executeResearchPlanTool` — breadth research
+- `targetedExtractionTool` — depth extraction (primary agent decides crawl options)
+- `thinkTool` — reasoning
+
+**After:** Primary agent has 2 tools
+- `executeResearchPlanTool` — comprehensive research (breadth + selective depth internally)
+- `thinkTool` — reasoning
+
+### targetedExtractionTool Deprecation
+
+**Why:** Its functionality is absorbed into the research pipeline via Opus Assessment + Sonnet Extraction. The crawl intelligence that was previously at the primary agent level now moves inside the pipeline where Opus Assessment has full context of all search results.
+
+**Files to remove/deprecate:**
+- `tools/targetedExtractionTool/` — entire directory
+
+### System Prompt Refactor
+
+**File:** `app/api/chat/systemPrompt.ts`
+
+**Current issues:**
+- ~30 lines describing targetedExtractionTool usage
+- Breadth→depth workflow guidance that's now obsolete
+- QA notes about using targetedExtraction to verify citations
+
+**New approach:**
+- Remove all targetedExtractionTool content
+- Simplify to: one research tool that handles comprehensive research
+- Keep: first principles philosophy, objective crafting guidance, citation expectations
+- Trust the model — don't micromanage
+
+**Key removals:**
+- All targetedExtractionTool documentation
+- The breadth→depth workflow explanation
+- Guidance on when to use targetedExtraction for depth
+- QA notes about verifying citations with targetedExtraction
+
+**Key preservations:**
+- First principles thinking philosophy
+- Parallel vs sequential objective guidance
+- Citation formatting expectations
+- Concise response guidelines
+
+---
+
+## Prompt/Schema Design Principles
+
+**Separation of concerns:**
+- **Prompt = global intent** — what to generate, context, philosophy
+- **Schema (+ descriptions) = contract** — exact shape and semantic meaning
+
+**Rules:**
+- Prompts don't repeat schema details
+- Schema descriptions carry structural semantics
+- Trust the model's intelligence — don't micromanage
+- Concise, well-structured prompts enable autonomous operation
+
+---
+
+## Query Generation for Deep Search
 
 ### Schema Changes
 
 **File:** `queryGeneration/schema.ts`
 
-**Before:**
-```typescript
-{
-  queryStrategyRationale: string,
-  queries: [
-    { query: string, includeText?: string, excludeText?: string }
-  ]
-}
-```
-
-**After:**
 ```typescript
 import { z } from 'zod';
 
@@ -135,13 +195,10 @@ export type QueryGenerationOutput = z.infer<typeof queryGenerationOutputSchema>;
 - **Global filters** — `includeText`/`excludeText` apply to entire search, not per-query
 - **No numResults** — Exa's `dynamic` setting determines relevant result count automatically
 
----
-
 ### Prompt Changes
 
 **File:** `queryGeneration/prompt.ts`
 
-**New prompt:**
 ```typescript
 import { QueryGenerationPromptInput } from './types';
 
@@ -175,11 +232,10 @@ Current date: ${currentDate}
 **Why:**
 - **Concise** — Trust Opus to reason; don't micromanage
 - **No schema overlap** — Prompt provides intent + context; schema provides structure + semantics
-- **Deep Search paradigm** — Main query + variations, not flat list
 
 ---
 
-## Pending Changes: Exa Client Deep Search Support
+## Exa Client Deep Search Support
 
 ### New Types
 
@@ -207,8 +263,6 @@ export interface ExaDeepSearchHit {
   context?: string;   // Query-aware summary from Deep Search
 }
 ```
-
----
 
 ### New Function: `searchDeep()`
 
@@ -273,57 +327,158 @@ export async function searchDeep(
 
 ---
 
-## Pending Changes: New Pipeline Stages
+## Opus Assessment Agent (NEW)
 
-### Opus Assessment Phase (NEW)
+**Purpose:** The intelligence center. Reads all context summaries, makes strategic per-document decisions.
 
-**Purpose:** Opus reads all context summaries, makes strategic decisions about each document.
+**Location:** `researchOrchestratorTool/opusAssessment/`
 
-**Input:**
-- All Deep Search results with context summaries
-- Original research objective + focus areas + key entities
+### Input
 
-**Output per document:**
 ```typescript
-{
-  url: string;
-  action: 'extract' | 'skip';
-  extractionObjective?: string;  // Specific focus for Sonnet extraction
+interface OpusAssessmentInput {
+  deepSearchResults: ExaDeepSearchHit[];  // All results with context summaries
+  focusedObjective: string;
+  focusAreas: string[];
+  keyEntities: string[];
+  currentDate: string;
 }
 ```
 
-**Why this matters:**
-- Opus sees the **whole landscape** — can compare docs, spot redundancy
-- Creates **per-doc extraction objectives** — not generic "extract findings" but specific focus
-- **Cross-document awareness** enables strategic resource allocation
+### Output Schema
+
+```typescript
+const documentAssessmentSchema = z.object({
+  url: z.string(),
+  action: z.enum(['extract', 'skip']).describe(
+    'Whether to fetch full text and extract detailed information from this document.'
+  ),
+  extractionObjective: z.string().optional().describe(
+    'Specific focus for extraction. What information to pull from this document.'
+  ),
+  crawlOptions: z.object({
+    subpages: z.number().min(0).max(10).optional().describe(
+      'Number of subpages to explore from this URL.'
+    ),
+    subpageTargets: z.array(z.string()).optional().describe(
+      'Keywords to target when exploring subpages.'
+    ),
+  }).optional().describe(
+    'Crawl configuration for deeper exploration of this source.'
+  ),
+});
+
+const opusAssessmentOutputSchema = z.object({
+  assessmentRationale: z.string().describe(
+    'Brief explanation of the assessment strategy and key decisions.'
+  ),
+  documentAssessments: z.array(documentAssessmentSchema),
+});
+```
+
+### Prompt
+
+```typescript
+export const getOpusAssessmentPrompt = ({
+  focusedObjective,
+  focusAreas,
+  keyEntities,
+  currentDate,
+}: OpusAssessmentPromptInput): string => {
+  return `
+Assess the research landscape and determine extraction strategy.
+
+You have context summaries for all discovered documents. Decide which warrant full extraction and what specific information to focus on.
+
+Consider: redundancy across sources, depth of coverage needed, whether subpage exploration would add value.
 
 ---
 
-### Selective Extraction Phase (NEW)
+Research objective: "${focusedObjective}"
 
-**Purpose:** For docs Opus marks as "extract", fetch full text and run Sonnet extraction with specific objective.
+Focus areas:
+${focusAreas.map((area) => `- ${area}`).join('\n')}
 
-**Flow:**
-1. Fetch full text for selected docs via existing `fetchFullTextContents()`
-2. Sonnet sub-agent per doc with Opus's extraction objective
-3. Return focused extractions
+Key entities: ${keyEntities.join(', ')}
+
+Current date: ${currentDate}
+`;
+};
+```
+
+**Why this design:**
+- **Prompt = intent** — Assess landscape, decide strategy
+- **Schema = contract** — Exact output structure with semantic descriptions
+- **No overlap** — Prompt doesn't describe output fields; schema handles that
+- **Crawl intelligence** — Opus decides per-doc whether to crawl and what to target
+
+---
+
+## Sonnet Extraction Agent (NEW)
+
+**Purpose:** Extract specific information from documents marked for extraction by Opus Assessment.
+
+**Location:** `researchOrchestratorTool/sonnetExtraction/`
+
+**Absorbs:** `targetedExtractionTool/extraction/` logic
+
+### Input
+
+```typescript
+interface SonnetExtractionInput {
+  url: string;
+  fullText: string;
+  extractionObjective: string;  // From Opus Assessment
+  focusedObjective: string;     // Research context
+  currentDate: string;
+}
+```
+
+### Output Schema
+
+```typescript
+const extractionOutputSchema = z.object({
+  findings: z.array(z.object({
+    insight: z.string().describe('Key information extracted.'),
+    evidence: z.string().describe('Supporting quote or data from the document.'),
+    relevance: z.string().describe('How this relates to the extraction objective.'),
+  })),
+  summary: z.string().describe('Brief synthesis of extracted information.'),
+});
+```
+
+### Prompt
+
+```typescript
+export const getSonnetExtractionPrompt = ({
+  extractionObjective,
+  focusedObjective,
+  currentDate,
+}: SonnetExtractionPromptInput): string => {
+  return `
+Extract information per the specified objective.
+
+Focus on evidence-grounded findings. Quote relevant passages.
+
+---
+
+Extraction objective: "${extractionObjective}"
+
+Research context: "${focusedObjective}"
+
+Current date: ${currentDate}
+`;
+};
+```
 
 **Why Sonnet:**
 - Fast, capable extraction
 - Opus already determined what to focus on
 - Fresh context per doc (tool container pattern)
 
----
-
-### Opus Synthesis Phase (UPDATED)
-
-**Input:**
-- Extractions from Sonnet sub-agents
-- Context summaries from docs that didn't need full extraction
-- Original research objective
-
-**Output:**
-- Final markdown report with citations
+**Crawl support:**
+- Uses existing `fetchFullTextContentsWithOptions()` with crawl options from Opus Assessment
+- Inherits liveCrawl, subpages, subpageTargets capabilities from targetedExtractionTool
 
 ---
 
@@ -332,16 +487,17 @@ export async function searchDeep(
 | Stage | Current Location | Replaced By |
 |-------|-----------------|-------------|
 | SQA Agent | `signalQualityAssessment/` | Opus Assessment on context |
-| Content Analysis Agent | `contentAnalysis/` | Sonnet extraction with per-doc objectives |
+| Content Analysis Agent | `contentAnalysis/` | Sonnet Extraction with per-doc objectives |
 | Consolidation Agent | `researchConsolidation/` | Opus handles in synthesis |
 | Multiple Auto Searches | `exaSearch/executor.ts` | Single Deep Search call |
 | Manual URL Dedup | `researchOrchestrator.ts` | Deep Search handles internally |
+| targetedExtractionTool | `tools/targetedExtractionTool/` | Sonnet Extraction inside pipeline |
 
 ---
 
 ## Implementation Checklist
 
-### Phase 1: Completed
+### Phase 1: Completed ✓
 - [x] Query generation model upgrade (Haiku → Opus)
 - [x] Search type simplified to `auto`
 - [x] Removed deprecated `useAutoprompt`
@@ -350,16 +506,51 @@ export async function searchDeep(
 - [x] Query generation schema/prompt for auto search
 
 ### Phase 2: Pending
-- [ ] Update query generation schema for Deep Search (mainQuery + additionalQueries)
-- [ ] Update query generation prompt for Deep Search
+
+**Query Generation:**
+- [ ] Update schema for Deep Search (mainQuery + additionalQueries)
+- [ ] Update prompt for Deep Search
+
+**Exa Client:**
 - [ ] Add `ExaDeepSearchConfig` and `ExaDeepSearchHit` types
-- [ ] Implement `searchDeep()` function in Exa client
-- [ ] Create Opus Assessment agent (schema, prompt, agent)
-- [ ] Create Sonnet Extraction agent (schema, prompt, agent)
-- [ ] Update orchestrator to use new pipeline flow
-- [ ] Update synthesis to receive new input format
-- [ ] Deprecate old SQA, Content Analysis, Consolidation agents
-- [ ] Test end-to-end pipeline
+- [ ] Implement `searchDeep()` function
+
+**Opus Assessment Agent (NEW):**
+- [ ] Create `opusAssessment/types.ts`
+- [ ] Create `opusAssessment/schema.ts`
+- [ ] Create `opusAssessment/prompt.ts`
+- [ ] Create `opusAssessment/agent.ts`
+
+**Sonnet Extraction Agent (NEW):**
+- [ ] Create `sonnetExtraction/types.ts`
+- [ ] Create `sonnetExtraction/schema.ts`
+- [ ] Create `sonnetExtraction/prompt.ts`
+- [ ] Create `sonnetExtraction/agent.ts`
+- [ ] Integrate crawl options from Opus Assessment
+
+**Orchestrator:**
+- [ ] Update to new pipeline flow
+- [ ] Remove SQA, Content Analysis, Consolidation stages
+- [ ] Add Deep Search stage
+- [ ] Add Opus Assessment stage
+- [ ] Add Selective Extraction stage
+
+**Final Synthesis:**
+- [ ] Update input format (extractions + context summaries)
+
+**Primary Agent:**
+- [ ] Remove targetedExtractionTool from `route.ts`
+- [ ] Refactor `systemPrompt.ts` for new architecture
+- [ ] Update `directory-structure.md`
+
+**Cleanup:**
+- [ ] Deprecate `signalQualityAssessment/`
+- [ ] Deprecate `contentAnalysis/`
+- [ ] Deprecate `researchConsolidation/`
+- [ ] Deprecate `targetedExtractionTool/`
+
+**Testing:**
+- [ ] End-to-end pipeline test
 
 ---
 
@@ -367,50 +558,68 @@ export async function searchDeep(
 
 ### Before (Current)
 ```
-Per objective:
-├── Query Gen (Opus) → N queries
-├── N × Exa auto search ($0.005 each)
-├── Dedup (our code)
-├── Full Text Fetch (all URLs)
-├── Y × SQA (Gemini) — reads full text
-├── Y × Content Analysis (Gemini) — reads full text again
-├── Y × Consolidation (Gemini) — compresses
-└── Synthesis (Haiku)
+Primary Agent:
+├── thinkTool
+├── executeResearchPlanTool
+│   └── Per objective:
+│       ├── Query Gen (Opus) → N queries
+│       ├── N × Exa auto search
+│       ├── Dedup (our code)
+│       ├── Full Text Fetch (all URLs)
+│       ├── Y × SQA (Gemini) — reads full text
+│       ├── Y × Content Analysis (Gemini) — reads full text again
+│       ├── Y × Consolidation (Gemini) — compresses
+│       └── Synthesis (Haiku)
+└── targetedExtractionTool (separate depth calls)
+    └── Primary agent decides crawl options
 
 Issues:
-- Multiple API calls
-- Full text fetched for all docs
+- Two-tool workflow for breadth vs depth
+- Multiple Exa API calls per objective
+- Full text fetched for all docs before assessment
 - 3 Gemini calls per doc (SQA + Analysis + Consolidation)
 - No cross-document awareness
 - Small models at critical decision points
+- Crawl decisions at wrong level (primary agent lacks full context)
 ```
 
 ### After (New)
 ```
-Per objective:
-├── Query Gen (Opus) → mainQuery + additionalQueries
-├── 1 × Exa Deep Search ($0.015-0.075)
-│   └── Returns: ranked results with context summaries
-├── Opus Assessment — reads all contexts, outputs per-doc decisions
-├── Selective: Fetch full text only for "extract" docs
-├── Sonnet Extraction — per doc with specific objective from Opus
-└── Opus Synthesis
+Primary Agent:
+├── thinkTool
+└── executeResearchPlanTool (comprehensive)
+    └── Per objective:
+        ├── Query Gen (Opus) → mainQuery + additionalQueries
+        ├── 1 × Exa Deep Search
+        │   └── Returns: ranked results with context summaries
+        ├── Opus Assessment — reads all contexts, decides per-doc:
+        │   └── action, extractionObjective, crawlOptions
+        ├── Selective: Fetch full text only for "extract" docs
+        ├── Sonnet Extraction — per doc with Opus's objective + crawl
+        └── Opus Synthesis
 
 Benefits:
-- Single API call with query expansion + dedup built-in
+- Single tool handles breadth + depth
+- Single Exa call with query expansion + dedup built-in
 - Context summaries for efficient assessment
 - Smart model sees whole landscape
 - Per-doc extraction objectives
+- Crawl decisions with full context awareness
 - Full text only where needed
 - Simpler pipeline, fewer failure points
+- Simpler primary agent responsibilities
 ```
 
 ---
 
 ## Summary
 
-**Core architectural shift:** Let Opus direct the research process strategically, rather than processing documents mechanically through fixed stages.
+**Core architectural shift:**
+1. Let Opus direct the research process strategically, rather than processing documents mechanically through fixed stages.
+2. Consolidate breadth and depth into one tool, moving crawl intelligence inside the pipeline where it has full context.
 
-**Key insight:** Deep Search provides query-aware context summaries that enable efficient assessment. Opus can read all contexts, make cross-document comparisons, and create specific extraction objectives. This mirrors how a skilled researcher works — skim everything, go deep on what matters.
+**Key insight:** Deep Search provides query-aware context summaries that enable efficient assessment. Opus can read all contexts, make cross-document comparisons, create specific extraction objectives, and decide crawl strategies. This mirrors how a skilled researcher works — skim everything, go deep on what matters.
 
-**Next step:** Implement the pending changes, starting with query generation updates for Deep Search.
+**Primary agent simplification:** From orchestrating two tools (breadth + depth) to crafting good objectives for one comprehensive research tool.
+
+**Next step:** Implement pending changes, starting with query generation updates for Deep Search.
