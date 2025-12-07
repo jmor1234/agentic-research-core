@@ -4,7 +4,7 @@ This document tracks all changes made to the research pipeline and the rationale
 
 ---
 
-## Completed Changes
+## Phase 1: Completed Changes (Query Generation + Auto Search)
 
 ### 1. Query Generation Model Upgrade
 
@@ -12,16 +12,7 @@ This document tracks all changes made to the research pipeline and the rationale
 
 **Change:** `claude-haiku-4-5-20251001` → `claude-opus-4-5-20251101`
 
-**Why:**
-
-Query quality is the highest-leverage point in the entire pipeline. Bad queries → bad results → no downstream processing can fix it.
-
-Opus can:
-- Think strategically about what semantic relationships to search for
-- Describe the ideal document in rich detail
-- Reason about what will surface relevant information
-
-Haiku lacks this reasoning depth.
+**Why:** Query quality is the highest-leverage point. Opus can think strategically about semantic relationships and describe ideal documents with depth Haiku lacks.
 
 ---
 
@@ -31,21 +22,7 @@ Haiku lacks this reasoning depth.
 
 **Change:** `type: 'keyword' | 'neural'` → `type: 'auto'`
 
-**Why:**
-
-- `keyword` is deprecated
-- `auto` uses Exa's reranker to intelligently route queries to the best search method
-- Removes a decision point we don't need to make
-- All queries now use `'auto'` — Exa handles the routing
-
-**Code changes:**
-```typescript
-// Before
-type: 'keyword' | 'neural'
-
-// After
-type: 'auto'
-```
+**Why:** `keyword` is deprecated. `auto` uses Exa's reranker to intelligently route queries.
 
 ---
 
@@ -53,17 +30,7 @@ type: 'auto'
 
 **Files:** `exaSearch/exaClient.ts`, `exaSearch/executor.ts`
 
-**Change:** Removed `useAutoprompt` parameter entirely
-
-**Why:**
-
-From Exa docs (Oct 2025):
-> "The use_autoprompt field has been deprecated and removed from all API responses across the entire platform. This field is no longer needed with current search improvements."
-
-**Code changes:**
-- Removed from `ExaSDKSearchOptions` interface
-- Removed from `searchExa()` function signature
-- Removed autoprompt logic from executor
+**Why:** Deprecated and removed from Exa platform as of Oct 2025.
 
 ---
 
@@ -71,30 +38,7 @@ From Exa docs (Oct 2025):
 
 **Files:** `exaSearch/types.ts`, `exaSearch/exaClient.ts`, `exaSearch/executor.ts`
 
-**Change:** Added optional precision filtering parameters
-
-**Why:**
-
-Exa allows layering exact text matching on top of semantic search:
-- `includeText`: Term that MUST appear in results (up to 5 words)
-- `excludeText`: Term that MUST NOT appear in results (up to 5 words)
-
-This enables the layered approach:
-1. **Semantic base** — Rich query describes ideal document
-2. **Precision filter** — Exact terms for jargon, proper nouns, noise filtering
-
-**Code changes:**
-```typescript
-// ExaSearchConfig now includes:
-includeText?: string;
-excludeText?: string;
-
-// searchExa() passes these to Exa SDK
-if (config.includeText) sdkOptions.includeText = config.includeText;
-if (config.excludeText) sdkOptions.excludeText = config.excludeText;
-```
-
-**Note:** These fields are wired through the types but not yet populated by query generation. That requires the prompt/schema rewrite (pending).
+**Why:** Enables layering exact text matching on top of semantic search for precision filtering.
 
 ---
 
@@ -102,250 +46,371 @@ if (config.excludeText) sdkOptions.excludeText = config.excludeText;
 
 **File:** `exaSearch/exaClient.ts`
 
-**Change:** Added `text: false` to search options
-
-**Why:**
-
-From Exa docs (Oct 2025):
-> "Search operations in the SDKs now include page contents by default... You can opt out if you need faster searches without content."
-
-Our pipeline:
-1. **Search** → URLs only (fast, no content)
-2. **Deduplicate** → Remove duplicate URLs
-3. **getContents** → Fetch text for unique URLs only
-
-Without `text: false`, we'd fetch content for duplicates we'll discard — wasted bandwidth and cost.
-
-**Code changes:**
-```typescript
-const sdkOptions: ExaSDKSearchOptions = {
-  numResults: config.numResults,
-  type: config.type,
-  text: false,  // Opt out — fetch content after dedup
-};
-```
-
-The subsequent `fetchFullTextContents()` call explicitly uses `{ text: true }`.
+**Change:** Added `text: false` to search options to avoid fetching content for duplicates.
 
 ---
 
-### 6. Query Generation Schema Rewrite
+### 6-8. Query Generation Schema/Prompt/Executor Updates
+
+Updated to unified query structure with per-query filters, semantic paradigm prompt, and executor handling.
+
+---
+
+## Phase 2: Architecture Overhaul (Deep Search + Opus Assessment)
+
+### The Core Insight
+
+The current pipeline has structural inefficiencies:
+- **SQA + Content Analysis both read full text** — Two LLM calls, same input, related judgment
+- **Per-document processing in isolation** — No cross-document awareness
+- **Small models at critical decision points** — Gemini Flash-Lite makes judgment calls where signal can be lost
+
+### The New Architecture
+
+**Old Pipeline:**
+```
+Query Gen (Opus) → N × Exa auto search → Dedup → Full Text Fetch → SQA → Content Analysis → Consolidation → Synthesis
+```
+
+**New Pipeline:**
+```
+Query Gen (Opus) → 1 × Exa Deep Search → Opus Assessment → Selective Full Text + Sonnet Extraction → Opus Synthesis
+```
+
+**Key Principles:**
+1. **Smart model sees everything** — Opus reads all context summaries, makes strategic decisions
+2. **Selective investment** — Only fetch full text for docs worth deep extraction
+3. **Per-doc objectives** — Opus creates specific extraction focus for each doc
+4. **Simpler pipeline** — Fewer stages, cleaner flow, mirrors human research workflow
+
+---
+
+## Pending Changes: Query Generation for Deep Search
+
+### Schema Changes
 
 **File:** `queryGeneration/schema.ts`
 
-**Change:** Two separate string arrays → unified query objects with filters
-
 **Before:**
-```typescript
-{
-  queryStrategyRationale: string,
-  keywordQueries: string[],
-  neuralQueries: string[]
-}
-```
-
-**After:**
 ```typescript
 {
   queryStrategyRationale: string,
   queries: [
-    {
-      query: string,
-      includeText?: string,
-      excludeText?: string
-    }
+    { query: string, includeText?: string, excludeText?: string }
   ]
 }
 ```
 
+**After:**
+```typescript
+import { z } from 'zod';
+
+export const queryGenerationOutputSchema = z.object({
+  queryStrategyRationale: z.string().describe(
+    'Brief explanation of the query strategy for this research objective.'
+  ),
+
+  mainQuery: z.string().describe(
+    'The primary query capturing the core research objective. A rich semantic description of the ideal document to find.'
+  ),
+
+  additionalQueries: z.array(z.string()).max(5).describe(
+    'Complementary queries exploring different angles, aspects, or phrasings of the objective.'
+  ),
+
+  includeText: z.string().optional().describe(
+    'Term that MUST appear in all results. For critical jargon, proper nouns, or technical terms. Maximum 5 words.'
+  ),
+
+  excludeText: z.string().optional().describe(
+    'Term that MUST NOT appear in results. For filtering noise. Maximum 5 words.'
+  ),
+});
+
+export type QueryGenerationOutput = z.infer<typeof queryGenerationOutputSchema>;
+```
+
 **Why:**
-
-1. **Unified structure** — No artificial keyword/neural split (Exa's `auto` handles routing)
-2. **Per-query filters** — Each query can carry its own precision filters
-3. **Schema as contract** — Descriptions carry semantic meaning; Opus reads these to understand what to generate
-
-**Schema descriptions convey intent:**
-- `query`: "Rich semantic description of the ideal document to find"
-- `includeText`: "Specific term that MUST appear... for jargon, proper nouns, technical terms"
-- `excludeText`: "Term that MUST NOT appear... to filter noise"
+- **mainQuery + additionalQueries** — Deep Search expects one primary query + up to 5 variations
+- **Global filters** — `includeText`/`excludeText` apply to entire search, not per-query
+- **No numResults** — Exa's `dynamic` setting determines relevant result count automatically
 
 ---
 
-### 7. Query Generation Prompt Rewrite
+### Prompt Changes
 
 **File:** `queryGeneration/prompt.ts`
 
-**Change:** Prescriptive keyword/neural instructions → concise semantic paradigm guidance
+**New prompt:**
+```typescript
+import { QueryGenerationPromptInput } from './types';
 
-**Why:**
+export const getQueryGenerationPrompt = ({
+  focusedObjective,
+  focusAreas,
+  keyEntities,
+  currentDate,
+}: QueryGenerationPromptInput): string => {
+  return `
+Generate queries for Exa's semantic Deep Search.
 
-**Separation of concerns:**
-- **Prompt = global intent** (what to generate)
-- **Schema = contract** (exact shape and semantic meaning)
+Exa matches meaning, not keywords. Describe ideal documents—what they contain, argue, or demonstrate.
 
-The prompt should NOT repeat schema field descriptions. It should convey:
-1. The paradigm shift: describe ideal documents, not keywords
-2. What's handled elsewhere (categories, dates)
-3. The input context
-4. Strategic filter guidance (when to use includeText/excludeText)
-
-**Filter guidance added:**
-```
-Precision filters (includeText/excludeText) are optional. Use them when:
-- A specific term is critical and semantic matching alone might miss it
-- You need to filter out a common noise pattern
-
-Most queries won't need filters. The semantic description does the heavy lifting.
-```
-
-This sets the right expectation: filters are precision tools, not defaults. The schema describes *what* they are; the prompt hints at *when* to use them.
-
-**Principles applied:**
-- Trust Opus to decide quantity and coverage
-- Don't micromanage — provide clear intent, let the model operate autonomously
-- Concise over verbose
+Category and date filtering handled separately.
 
 ---
 
-### 8. Executor Update for New Query Structure
+Research objective: "${focusedObjective}"
 
-**File:** `exaSearch/executor.ts`
+Focus areas:
+${focusAreas.map((area) => `- ${area}`).join('\n')}
 
-**Change:** Handle new query structure, pass filters to Exa
+Key entities: ${keyEntities.join(', ')}
 
-**Before:**
-```typescript
-generatedQueries: { keywordQueries: string[]; neuralQueries: string[] }
-```
-
-**After:**
-```typescript
-generatedQueries: { queries: Array<{ query: string; includeText?: string; excludeText?: string }> }
+Current date: ${currentDate}
+`;
+};
 ```
 
 **Why:**
+- **Concise** — Trust Opus to reason; don't micromanage
+- **No schema overlap** — Prompt provides intent + context; schema provides structure + semantics
+- **Deep Search paradigm** — Main query + variations, not flat list
 
-- Single iteration over unified query array
-- Each query's `includeText`/`excludeText` flows through to `ExaSearchConfig`
-- Cleaner logging (no keyword/neural distinction)
+---
+
+## Pending Changes: Exa Client Deep Search Support
+
+### New Types
+
+**File:** `exaSearch/types.ts`
+
+```typescript
+export interface ExaDeepSearchConfig {
+  mainQuery: string;
+  additionalQueries?: string[];  // max 5, Exa limit
+  type: 'deep';
+  category?: ExaCategory;
+  startPublishedDate?: string;
+  endPublishedDate?: string;
+  includeText?: string;
+  excludeText?: string;
+  userLocation?: string;  // default 'US'
+}
+
+export interface ExaDeepSearchHit {
+  url: string;
+  title?: string | null;
+  publishedDate?: string;
+  author?: string;
+  exaScore?: number;
+  context?: string;   // Query-aware summary from Deep Search
+}
+```
+
+---
+
+### New Function: `searchDeep()`
+
+**File:** `exaSearch/exaClient.ts`
+
+```typescript
+export async function searchDeep(
+  config: ExaDeepSearchConfig
+): Promise<ExaDeepSearchHit[]> {
+  const logger = getLogger();
+  const toolName = 'ExaDeepSearchClient';
+
+  logger?.logToolInternalStep(toolName, 'EXA_DEEP_SEARCH_START', {
+    mainQuery: config.mainQuery,
+    additionalQueries: config.additionalQueries,
+  });
+
+  try {
+    const response = await exaRateLimiter.execute(() =>
+      exa.searchAndContents(config.mainQuery, {
+        type: 'deep',
+        numResults: 'dynamic',           // Let Exa determine relevant count
+        additionalQueries: config.additionalQueries,
+        context: true,                   // Full query-aware summaries, no limit
+        text: false,                     // Don't fetch full text initially
+        userLocation: config.userLocation || 'US',
+        ...(config.category && { category: config.category }),
+        ...(config.startPublishedDate && { startPublishedDate: config.startPublishedDate }),
+        ...(config.endPublishedDate && { endPublishedDate: config.endPublishedDate }),
+        ...(config.includeText && { includeText: config.includeText }),
+        ...(config.excludeText && { excludeText: config.excludeText }),
+      })
+    );
+
+    logger?.logToolInternalStep(toolName, 'EXA_DEEP_SEARCH_SUCCESS', {
+      resultsCount: response.results?.length || 0,
+    });
+
+    return (response.results || []).map((hit) => ({
+      url: hit.url,
+      title: hit.title,
+      publishedDate: hit.publishedDate,
+      author: hit.author,
+      exaScore: hit.score,
+      context: hit.context,
+    }));
+
+  } catch (error: unknown) {
+    logger?.logToolInternalStep(toolName, 'EXA_DEEP_SEARCH_ERROR', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
+  }
+}
+```
+
+**Key Configuration:**
+- `numResults: 'dynamic'` — Exa determines how many results are relevant
+- `context: true` — Full query-aware summaries, no character limit
+- `text: false` — Fetch full text selectively after Opus assessment
+- `userLocation: 'US'` — Default geographic bias
+
+---
+
+## Pending Changes: New Pipeline Stages
+
+### Opus Assessment Phase (NEW)
+
+**Purpose:** Opus reads all context summaries, makes strategic decisions about each document.
+
+**Input:**
+- All Deep Search results with context summaries
+- Original research objective + focus areas + key entities
+
+**Output per document:**
+```typescript
+{
+  url: string;
+  action: 'extract' | 'skip';
+  extractionObjective?: string;  // Specific focus for Sonnet extraction
+}
+```
+
+**Why this matters:**
+- Opus sees the **whole landscape** — can compare docs, spot redundancy
+- Creates **per-doc extraction objectives** — not generic "extract findings" but specific focus
+- **Cross-document awareness** enables strategic resource allocation
+
+---
+
+### Selective Extraction Phase (NEW)
+
+**Purpose:** For docs Opus marks as "extract", fetch full text and run Sonnet extraction with specific objective.
+
+**Flow:**
+1. Fetch full text for selected docs via existing `fetchFullTextContents()`
+2. Sonnet sub-agent per doc with Opus's extraction objective
+3. Return focused extractions
+
+**Why Sonnet:**
+- Fast, capable extraction
+- Opus already determined what to focus on
+- Fresh context per doc (tool container pattern)
+
+---
+
+### Opus Synthesis Phase (UPDATED)
+
+**Input:**
+- Extractions from Sonnet sub-agents
+- Context summaries from docs that didn't need full extraction
+- Original research objective
+
+**Output:**
+- Final markdown report with citations
+
+---
+
+## Stages to Deprecate
+
+| Stage | Current Location | Replaced By |
+|-------|-----------------|-------------|
+| SQA Agent | `signalQualityAssessment/` | Opus Assessment on context |
+| Content Analysis Agent | `contentAnalysis/` | Sonnet extraction with per-doc objectives |
+| Consolidation Agent | `researchConsolidation/` | Opus handles in synthesis |
+| Multiple Auto Searches | `exaSearch/executor.ts` | Single Deep Search call |
+| Manual URL Dedup | `researchOrchestrator.ts` | Deep Search handles internally |
 
 ---
 
 ## Implementation Checklist
 
-- [x] Update query generation agent from Haiku to Opus
-- [x] Simplify search type to `auto` only
-- [x] Remove deprecated `useAutoprompt`
-- [x] Add `includeText`/`excludeText` to types and client
-- [x] Add `text: false` to search (opt out of default content)
-- [x] Rewrite query generation schema for new structure
-- [x] Rewrite query generation prompt for semantic approach
-- [x] Update executor to handle new query structure
-- [ ] Test and validate query quality improvement
-- [ ] Enhance SQA (Signal Quality Assessment)
-- [ ] Enhance Content Analysis
+### Phase 1: Completed
+- [x] Query generation model upgrade (Haiku → Opus)
+- [x] Search type simplified to `auto`
+- [x] Removed deprecated `useAutoprompt`
+- [x] Added `includeText`/`excludeText` support
+- [x] Explicit content opt-out in search
+- [x] Query generation schema/prompt for auto search
+
+### Phase 2: Pending
+- [ ] Update query generation schema for Deep Search (mainQuery + additionalQueries)
+- [ ] Update query generation prompt for Deep Search
+- [ ] Add `ExaDeepSearchConfig` and `ExaDeepSearchHit` types
+- [ ] Implement `searchDeep()` function in Exa client
+- [ ] Create Opus Assessment agent (schema, prompt, agent)
+- [ ] Create Sonnet Extraction agent (schema, prompt, agent)
+- [ ] Update orchestrator to use new pipeline flow
+- [ ] Update synthesis to receive new input format
+- [ ] Deprecate old SQA, Content Analysis, Consolidation agents
+- [ ] Test end-to-end pipeline
 
 ---
 
-## Next Steps (Pick Up Here)
+## Architecture Comparison
 
-### Step 1: Test Query Generation Changes
+### Before (Current)
+```
+Per objective:
+├── Query Gen (Opus) → N queries
+├── N × Exa auto search ($0.005 each)
+├── Dedup (our code)
+├── Full Text Fetch (all URLs)
+├── Y × SQA (Gemini) — reads full text
+├── Y × Content Analysis (Gemini) — reads full text again
+├── Y × Consolidation (Gemini) — compresses
+└── Synthesis (Haiku)
 
-**Goal:** Validate that Opus generates rich semantic queries with appropriate filter usage.
+Issues:
+- Multiple API calls
+- Full text fetched for all docs
+- 3 Gemini calls per doc (SQA + Analysis + Consolidation)
+- No cross-document awareness
+- Small models at critical decision points
+```
 
-**How:**
-1. Run the app locally
-2. Execute a research query (e.g., "Research the impact of transformer architecture on drug discovery")
-3. Check console output for generated queries
+### After (New)
+```
+Per objective:
+├── Query Gen (Opus) → mainQuery + additionalQueries
+├── 1 × Exa Deep Search ($0.015-0.075)
+│   └── Returns: ranked results with context summaries
+├── Opus Assessment — reads all contexts, outputs per-doc decisions
+├── Selective: Fetch full text only for "extract" docs
+├── Sonnet Extraction — per doc with specific objective from Opus
+└── Opus Synthesis
 
-**What to look for:**
-- Queries are rich descriptions (not keyword-style)
-- Filters used sparingly and strategically
-- Pipeline executes without errors
-
-### Step 2: Evaluate Result Quality
-
-**Questions to answer:**
-- Did we find relevant information?
-- Are the URLs high-signal?
-- Any obvious gaps or missed content?
-
-### Step 3: Enhance SQA (Signal Quality Assessment)
-
-**Current state:** Gemini 2.5 Flash-Lite makes binary high-signal/low-signal decisions on full text.
-
-**Problem:** False negatives are unrecoverable. Small model may drop relevant content.
-
-**Files:**
-- `signalQualityAssessment/agent.ts`
-- `signalQualityAssessment/prompt.ts`
-
-**Approach:** TBD based on testing — likely model upgrade and/or prompt refinement.
-
-### Step 4: Enhance Content Analysis
-
-**Current state:** Gemini 2.5 Flash-Lite extracts findings + evidence from high-signal documents.
-
-**Problem:** Requires real judgment about what matters. Small model may miss nuance.
-
-**Files:**
-- `contentAnalysis/agent.ts`
-- `contentAnalysis/prompt.ts`
-
-**Approach:** TBD based on testing — likely model upgrade and/or prompt refinement.
-
-### Step 5: Assess Research Consolidation
-
-**Current state:** Gemini 2.5 Flash-Lite removes redundancy across documents, extracts unique contributions.
-
-**Problem:** Deciding what's redundant vs. what's a unique contribution requires judgment.
-
-**Files:**
-- `researchConsolidation/agent.ts`
-- `researchConsolidation/prompt.ts`
-
-**Assess:** Is signal being lost here? Are unique insights being merged away?
-
-### Step 6: Assess Final Synthesis
-
-**Current state:** Claude Haiku 4.5 generates final markdown report with inline citations.
-
-**Problem:** Synthesis quality depends on model's ability to weave findings coherently.
-
-**Files:**
-- `finalSynthesis/agent.ts`
-- `finalSynthesis/prompt.ts`
-
-**Assess:** Is the final report coherent? Are citations accurate? Any gaps?
-
-### Step 7: Assess Final Synthesis Reducer
-
-**Current state:** Map-reduce pattern for large document sets (>15 docs).
-
-**Files:**
-- `finalSynthesisReducer/agent.ts`
-
-**Assess:** How does quality hold up when reducer kicks in? Any signal loss in merging?
+Benefits:
+- Single API call with query expansion + dedup built-in
+- Context summaries for efficient assessment
+- Smart model sees whole landscape
+- Per-doc extraction objectives
+- Full text only where needed
+- Simpler pipeline, fewer failure points
+```
 
 ---
 
-## Pipeline Stage Summary
+## Summary
 
-| Stage | Current Model | Risk Level |
-|-------|--------------|------------|
-| Query Generation | Opus 4.5 | ✅ Upgraded |
-| SQA | Gemini Flash-Lite | ⚠️ High (false negatives unrecoverable) |
-| Content Analysis | Gemini Flash-Lite | ⚠️ High (judgment required) |
-| Consolidation | Gemini Flash-Lite | ⚠️ Medium (redundancy decisions) |
-| Final Synthesis | Haiku 4.5 | 🔍 Assess |
-| Synthesis Reducer | Haiku 4.5 | 🔍 Assess |
+**Core architectural shift:** Let Opus direct the research process strategically, rather than processing documents mechanically through fixed stages.
 
----
+**Key insight:** Deep Search provides query-aware context summaries that enable efficient assessment. Opus can read all contexts, make cross-document comparisons, and create specific extraction objectives. This mirrors how a skilled researcher works — skim everything, go deep on what matters.
 
-## Summary of Current State
-
-**Completed:** Query generation refactor (Opus + semantic paradigm + precision filters)
-
-**Ready to test:** Run a research query to validate changes
-
-**Next phase:** SQA and Content Analysis enhancements
+**Next step:** Implement the pending changes, starting with query generation updates for Deep Search.
