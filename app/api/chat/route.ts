@@ -10,8 +10,7 @@ import {
   createUIMessageStreamResponse
 } from 'ai';
 import { thinkTool } from './tools/thinkTool/think-tool';
-import { targetedExtractionTool } from './tools/targetedExtractionTool/targetedExtractionTool';
-import { executeResearchPlanTool } from './tools/executeResearchPlanTool/executeResearchPlanTool';
+import { researcher } from './tools/researcher/researcher';
 import { TraceLogger, asyncLocalStorage } from './lib/traceLogger';
 import { CacheManager } from './lib/cacheManager';
 import { TokenEconomics } from './lib/tokenEconomics';
@@ -62,8 +61,7 @@ export async function POST(req: Request) {
     const systemMessages = cache.buildCachedSystemMessages(formattedDate);
     const cachedTools = cache.prepareCachedTools({
       thinkTool,
-      targetedExtractionTool,
-      executeResearchPlanTool,
+      researcher,
     });
 
     // Build messages with caching

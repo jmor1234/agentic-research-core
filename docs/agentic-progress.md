@@ -18,19 +18,17 @@ The UI stream can carry "data-*" parts beyond text/reasoning. For research, each
 - `data-research-objective`: per-objective status and phase. Optional enriched context for UI chips:
   - `focusAreas: string[]`, `keyEntities: string[]`, `categories: string[]`.
 - `data-research-phase`: per-phase progress with optional details.
-  - `details.summary` (optional): compact counts like `{ queries, hits, unique }` (Searching).
+  - `details.summary` (optional): compact counts like `{ queries, hits, unique }` (deep-search).
   - `details.samples` (optional): a few domains/URLs `{ url, domain?, title? }[]` for credibility without flooding.
-  - `details.queries` (optional): query strings. Query‑generation emits the full list; the UI caps display in Pipeline and shows all in Details.
-  - `details.subphase` (optional): `'retrieval' | 'sqa' | 'analysis' | 'consolidation'` to narrate analyzing sub-steps.
-  - `details.metrics` (optional): fine-grained counters
-    - `fetched { ok, total }`, `highSignal { ok, total }`, `analyzed { current, total }`, `consolidated { current, total }`.
+  - `details.queries` (optional): query strings. Query-generation emits the full list; the UI caps display in Pipeline and shows all in Details.
+  - `details.description` (optional): human-readable status text for the phase.
 - Transient helpers: `data-research-operation`, `data-search-progress`, `data-research-error`.
 - Tool status (transient): `data-tool-status` for think/memory tools — `{ toolName, action, timestamp }`.
 - Context warnings: `data-context-warning` for persistent context tracking — `{ level, persistentTokens, message, timestamp }`.
 
-Collections, curated sources, and claim spans:
+Collections and curated sources:
 - `data-research-collection` (persistent list updates): `{ id, kind, action, total?, items[] }`
-  - `kind`: `search_hits | unique_urls | retrieved | high_signal | analyzed | consolidated | citations`.
+  - `kind`: `search_hits` (primary collection for deep search results).
   - `action`: `replace | append` for streaming in chunks.
 - `data-research-sources` (curated list for Sources block): `{ objectiveId?, items[] }`.
 <!-- claimSpans removed; inline citations in final Markdown remain the display mechanism -->
@@ -41,27 +39,25 @@ Types live in `lib/streaming-types.ts`. Backend emitters are in `app/api/chat/li
 
 1) `app/api/chat/route.ts` wraps the model stream with `createUIMessageStream` and injects a writer into `TraceLogger`.
 2) Tools execute with that logger in AsyncLocalStorage.
-3) `researchOrchestrator.ts` emits progress at phase boundaries and performs hierarchical final synthesis when needed:
-   - Searching → emits `details.summary` (queries→hits→unique) + sample domains from Exa results.
-   - Deduplicating → emits samples of unique URLs/domains.
-   - Analyzing is narrated via `details.subphase` + `details.metrics`:
-     - Retrieval (`fetched`), SQA (`highSignal`), Analysis (`analyzed`).
-   - Consolidating → `consolidated` metrics + samples.
-   - Final Synthesis (map–reduce when many docs):
-     - If consolidated docs < 10 → single Final Synthesis call.
-     - If exactly 10 → one group; reducer is skipped.
-     - If > 10 → partition into balanced groups of ≤10; run all group syntheses in parallel, then a small reducer merges the group reports into a single final document.
-     - Progress signals include an operation for group synthesis and a merge step when applicable; reducer emits once.
+3) `researchOrchestrator.ts` emits progress at phase boundaries through a 6-phase pipeline:
+   - **query-generation** (Opus): Generates mainQuery + additionalQueries for Deep Search. Emits `details.queries`.
+   - **deep-search** (Exa): Executes Deep Search with 10 results + response-level context. Emits `details.summary` (queries→hits→unique) + `details.samples` (domain chips).
+   - **assessment** (Opus): Evaluates all results, decides extract vs skip, writes extraction objectives. Emits description of decisions.
+   - **fetching**: Retrieves full text for 'extract' docs only (with optional crawl options). Emits fetch counts.
+   - **extraction** (Haiku): Parallel targeted extraction (50 max concurrency) based on Opus-provided objectives. Emits extraction counts.
+   - **synthesis** (Sonnet): Generates final report from extracted docs + response-level context (heterogeneous input). Single synthesis call.
 4) `TraceLogger.emitPhaseProgress()` writes UI events directly into the stream. Raw traces remain private.
 5) Large sets stream via `emitCollectionUpdate(id, { kind, action, total?, items })`.
-6) Curated sources for the Sources tab stream via `emitSources(objectiveId, { items })`. The frontend displays an “All research sources” drawer (favicon + `[Title](URL)`), distinct from inline citations in the answer.
+6) Curated sources for the Sources tab stream via `emitSources(objectiveId, { items })`. The frontend displays an "All research sources" drawer (favicon + `[Title](URL)`), distinct from inline citations in the answer.
 
 Key files:
 - `app/api/chat/tools/researchOrchestratorTool/researchOrchestrator.ts`
 - `app/api/chat/lib/traceLogger.ts` (emission helpers)
 - `app/api/chat/route.ts` (stream wrapper + DI)
-- `app/api/chat/tools/researchOrchestratorTool/finalSynthesis/agent.ts` (group synthesis via generateText)
-- `app/api/chat/tools/researchOrchestratorTool/finalSynthesisReducer/agent.ts` (merge/reducer via generateText)
+- `app/api/chat/tools/researchOrchestratorTool/queryGeneration/agent.ts` (Opus query generation)
+- `app/api/chat/tools/researchOrchestratorTool/opusAssessment/agent.ts` (Opus document triage)
+- `app/api/chat/tools/researchOrchestratorTool/sonnetExtraction/agent.ts` (Haiku extraction)
+- `app/api/chat/tools/researchOrchestratorTool/finalSynthesis/agent.ts` (Sonnet synthesis)
 
 ### Token & cost visibility (console)
 
@@ -89,7 +85,7 @@ This enables low-latency, incremental UI updates without extra HTTP calls.
 
 1) `useChat()` (`app/chat/thread-chat.tsx`) receives events in `onData` and updates a `ResearchState` store (session/objectives/phases/collections/sources).
 2) `components/research-progress.tsx` renders a Task‑based UI:
-   - Pipeline (default): Objective step (full objective + chips for key entities/focus areas/categories), Query‑generation query chips with "Show all" (opens Details), Searching summary chips (queries|hits|unique) and sample domains.
+   - Pipeline (default): Objective step (full objective + chips for key entities/focus areas/categories), Query-generation query chips with "Show all" (opens Details), Deep-search summary chips (queries|hits|unique) and sample domains.
    - Details (on demand): `ObjectiveDetails` full timeline; long lists virtualized; full objective context and full query list are shown.
 3) `MessageRenderer` renders assistant `Response`/`Reasoning` using markdown. Inline citations in the answer are the model’s own `[Title](URL)` links; no hover-card overlay is used.
 4) `ToolStatus` renders lightweight, transient feedback:
@@ -131,6 +127,7 @@ This enables low-latency, incremental UI updates without extra HTTP calls.
 
 - Summary: tiny numeric snapshot (queries, hits, unique).
 - Samples: short list of domain/URL chips for credibility.
-- Phase: coarse step in the pipeline (query-generation, searching, deduplicating, analyzing, consolidating, synthesizing).
+- Phase: coarse step in the pipeline (query-generation, deep-search, assessment, fetching, extraction, synthesis).
+- Context: response-level combined summaries from Exa Deep Search (not per-result).
 
 

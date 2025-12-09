@@ -1,57 +1,80 @@
-import { FinalSynthesisAgentInput } from './types';
+import type { FinalSynthesisAgentInput, SynthesisDocument } from './types';
 
+/**
+ * Formats an extracted document for the synthesis prompt.
+ */
+function formatExtractedDocument(doc: SynthesisDocument, idx: number): string {
+  const findings = doc.extraction?.findings || [];
+  const findingsText = findings.length > 0
+    ? `Findings:\n${findings
+        .map((f) => `- ${f.insight}\n  Evidence: ${f.evidence}\n  Relevance: ${f.relevance}`)
+        .join('\n')}`
+    : '';
+
+  return `---
+[Extracted] Source ${idx + 1}: ${doc.url}${doc.title ? ` (${doc.title})` : ''}
+Summary: ${doc.extraction?.summary || 'N/A'}
+${findingsText}
+---`;
+}
+
+/**
+ * Generates the prompt for Final Synthesis.
+ *
+ * Receives:
+ * - Extracted documents: Full findings with evidence
+ * - Search context: Combined summaries for all discovered documents
+ */
 export const getFinalSynthesisPrompt = (
   input: FinalSynthesisAgentInput
 ): string => {
-  const { consolidatedDocuments, researchPlan, currentDate } = input;
+  const { documents, researchPlan, currentDate, searchContext } = input;
 
-  const plan = `
-### Research Plan Context
-- Objective: "${researchPlan.focusedObjective}"
-${researchPlan.focusAreas?.length ? `- Focus Areas:\n${researchPlan.focusAreas.map((a) => `  - ${a}`).join('\n')}` : ''}
-${researchPlan.keyEntities?.length ? `- Key Entities: ${researchPlan.keyEntities.join(', ')}` : ''}`;
+  const extractedDocs = documents.filter((d) => d.extraction);
 
-  const insights = consolidatedDocuments.length > 0
+  const planSection = `
+### Research Objective
+"${researchPlan.focusedObjective}"
+
+Focus areas:
+${researchPlan.focusAreas.map((a) => `- ${a}`).join('\n')}
+
+Key entities: ${researchPlan.keyEntities.join(', ')}`;
+
+  const extractedSection = extractedDocs.length > 0
     ? `
-### Essential Research Insights
-${consolidatedDocuments
-  .map(
-    (doc, idx) => `---
-Source ${idx + 1}: ${doc.url}
-Primary Contribution: ${doc.primaryContribution}
-Addresses: ${doc.addressedObjectives}
-${doc.essentialFindings.length > 0 ? `Findings:\n${doc.essentialFindings
-        .map((f) => `- ${f.finding}\n  Evidence: ${f.evidence}\n  Significance: ${f.significance}`)
-        .join('\n')}` : ''}
----`
-  )
-  .join('\n')}`
-    : `
-### Essential Research Insights
-- None.`;
+### Extracted Documents (${extractedDocs.length})
+${extractedDocs.map((doc, idx) => formatExtractedDocument(doc, idx)).join('\n')}`
+    : '';
 
   return `
-You are the Final Synthesis Agent. Construct a coherent, evidence-based document from essential insights.
+Synthesize research findings into a coherent response.
 
-Current Date: ${currentDate}
-${plan}
-${insights}
+You have two types of source material:
+- **Extracted documents**: Deep findings with evidence — high-signal sources that underwent targeted extraction.
+- **Document summaries**: Query-aware summaries for all discovered documents — landscape awareness.
 
-Synthesis policy:
-- Use only the provided consolidated documents; do not introduce outside facts.
-- Place inline [Title](URL) citations immediately after claims; prefer strongest; deduplicate repeats.
-- If sources conflict, note it and prefer the most authoritative or most recent; explain briefly.
-- Lead with the direct answer, then supporting synthesis; be clear and concise but balance not leaving out important details.
-- If evidence is insufficient, state the uncertainty and propose the smallest next research step.
-- When recency matters, surface the most recent credible evidence.
+Prioritize extracted findings as primary evidence. Reference document summaries for broader perspective.
 
+---
 
-**Your fundamental job is to provide the most important information relative to the research objective, with proper inline relevant citations, with as little waste or fluff as possible, you want to be very context effecient in your final outputs.**
+Current date: ${currentDate}
+${planSection}
+${extractedSection}
 
-Output format:
-- Output the final Markdown document with [Title](URL) citations.
- - Keep citations inline using [Title](URL) format only.
+---
+
+### Document Summaries
+
+${searchContext}
+
+---
+
+Guidelines:
+- Lead with the answer, then supporting synthesis
+- Inline citations [Title](URL) immediately after claims
+- Prefer authoritative and recent sources when conflicts arise
+- State uncertainty if evidence insufficient; suggest what research might resolve it
+- Minimal waste — every sentence should advance understanding
 `;
 };
-
-

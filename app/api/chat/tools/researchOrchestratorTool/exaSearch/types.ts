@@ -3,18 +3,33 @@ import { EXA_CATEGORIES, ExaCategory as OriginalExaCategory } from "../constants
 export type ExaCategory = OriginalExaCategory;
 export { EXA_CATEGORIES };
 
-export interface ExaSearchConfig {
-  query: string;
-  type: 'auto';
-  numResults: number;
+// ============================================================================
+// Deep Search Types (type: 'deep')
+// ============================================================================
+
+/**
+ * Configuration for Exa Deep Search.
+ *
+ * Deep Search uses a multi-query approach with intelligent result count:
+ * - mainQuery: Primary semantic description of the ideal document
+ * - additionalQueries: Up to 5 complementary queries exploring different angles
+ * - numResults: 'dynamic' lets Exa determine relevant count automatically
+ */
+export interface ExaDeepSearchConfig {
+  mainQuery: string;
+  additionalQueries?: string[];  // max 5 per Exa limit
   category?: ExaCategory;
-  startPublishedDate?: string; // YYYY-MM-DD
-  endPublishedDate?: string;   // YYYY-MM-DD
-  includeText?: string;        // Term that MUST appear (up to 5 words)
-  excludeText?: string;        // Term that MUST NOT appear (up to 5 words)
+  startPublishedDate?: string;
+  endPublishedDate?: string;
+  includeText?: string;
+  excludeText?: string;
+  userLocation?: string;  // default 'US'
 }
 
-export interface ExaSearchHit {
+/**
+ * A single result from Exa Deep Search.
+ */
+export interface ExaDeepSearchHit {
   url: string;
   title?: string | null;
   publishedDate?: string;
@@ -22,14 +37,13 @@ export interface ExaSearchHit {
   exaScore?: number;
 }
 
-export interface SingleExaQueryOutcome {
-  focusedObjective: string;
-  originalQuery: string;
-  queryType: 'auto';
-  configUsed: ExaSearchConfig;
-  success: boolean;
-  results?: ExaSearchHit[];
-  error?: { message: string; name?: string; details?: unknown };
+/**
+ * Response from Exa Deep Search.
+ *
+ * Context is a single string containing query-aware summaries for ALL results,
+ * not per-result. Format: "Title: X\nURL: ...\nSummary: ...\n\nTitle: Y\n..."
+ */
+export interface ExaDeepSearchResponse {
+  results: ExaDeepSearchHit[];
+  context: string;
 }
-
-

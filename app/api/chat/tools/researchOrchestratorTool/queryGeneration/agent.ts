@@ -52,19 +52,21 @@ Focus Areas: ${input.focusAreas.length} areas defined
     );
 
     queryResult = result as QueryGenerationOutput;
+    const totalQueries = 1 + queryResult.additionalQueries.length;
     logger?.logToolInternalStep(TOOL_NAME, 'GENERATE_QUERIES_SUCCESS', {
-      queryCount: queryResult.queries.length,
+      queryCount: totalQueries,
       usage,
     });
 
-    console.log(`   [${TOOL_NAME}] Successfully generated ${queryResult.queries.length} queries. 📊 Tokens: ${usage.inputTokens?.toLocaleString?.() ?? 'n/a'} in / ${usage.outputTokens?.toLocaleString?.() ?? 'n/a'} out / ${(usage.totalTokens as number | undefined) ?? 'n/a'} total`);
+    const filters = [
+      queryResult.includeText ? `+${queryResult.includeText}` : null,
+      queryResult.excludeText ? `-${queryResult.excludeText}` : null,
+    ].filter(Boolean).join(' ');
 
-    queryResult.queries.forEach((q, index) => {
-      const filters = [
-        q.includeText ? `+${q.includeText}` : null,
-        q.excludeText ? `-${q.excludeText}` : null,
-      ].filter(Boolean).join(' ');
-      console.log(`     ${index + 1}. "${q.query.substring(0, 80)}..."${filters ? ` [${filters}]` : ''}`);
+    console.log(`   [${TOOL_NAME}] Generated ${totalQueries} queries for Deep Search. 📊 Tokens: ${usage.inputTokens?.toLocaleString?.() ?? 'n/a'} in / ${usage.outputTokens?.toLocaleString?.() ?? 'n/a'} out`);
+    console.log(`     Main: "${queryResult.mainQuery.substring(0, 80)}..."${filters ? ` [${filters}]` : ''}`);
+    queryResult.additionalQueries.forEach((q, index) => {
+      console.log(`     +${index + 1}. "${q.substring(0, 80)}..."`);
     });
   } catch (e) {
     error = e;

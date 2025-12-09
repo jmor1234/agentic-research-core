@@ -210,23 +210,6 @@ export function ObjectiveDetails({ objectiveId, objective, phases, collections, 
                     </div>
                   </div>
                 )}
-                {/* Subphase metrics for analyzing/consolidating */}
-                {p?.details?.metrics && (
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                    {p.details.metrics.fetched && (
-                      <span className="rounded-full border px-2 py-0.5">Fetched {p.details.metrics.fetched.ok}/{p.details.metrics.fetched.total}</span>
-                    )}
-                    {p.details.metrics.highSignal && (
-                      <span className="rounded-full border px-2 py-0.5">High-signal {p.details.metrics.highSignal.ok}/{p.details.metrics.highSignal.total}</span>
-                    )}
-                    {p.details.metrics.analyzed && (
-                      <span className="rounded-full border px-2 py-0.5">Analyzed {p.details.metrics.analyzed.current}/{p.details.metrics.analyzed.total}</span>
-                    )}
-                    {p.details.metrics.consolidated && (
-                      <span className="rounded-full border px-2 py-0.5">Consolidated {p.details.metrics.consolidated.current}/{p.details.metrics.consolidated.total}</span>
-                    )}
-                  </div>
-                )}
                 {p?.details?.description && (
                   <div className="mt-1 text-[11px] text-muted-foreground line-clamp-1">
                     {p.details.description}

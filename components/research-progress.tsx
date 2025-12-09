@@ -138,11 +138,11 @@ export function ResearchProgress({ state, className }: ResearchProgressProps) {
             const percent = Math.round((objective.progress ?? 0) * 100);
             const phaseLabels: Record<string, string> = {
               'query-generation': 'Generating',
-              'searching': 'Searching',
-              'deduplicating': 'Processing',
-              'analyzing': 'Analyzing',
-              'consolidating': 'Consolidating',
-              'synthesizing': 'Synthesizing',
+              'deep-search': 'Searching',
+              'assessment': 'Assessing',
+              'fetching': 'Fetching',
+              'extraction': 'Extracting',
+              'synthesis': 'Synthesizing',
             };
             return (
               <Task
@@ -277,11 +277,11 @@ export function ResearchProgress({ state, className }: ResearchProgressProps) {
                       {([
                         'objective',
                         'query-generation',
-                        'searching',
-                        'deduplicating',
-                        'analyzing',
-                        'consolidating',
-                        'synthesizing',
+                        'deep-search',
+                        'assessment',
+                        'fetching',
+                        'extraction',
+                        'synthesis',
                       ] as const).map((phaseKey) => {
                         const id = `${objectiveId}-${phaseKey}`;
                         const p = phases[id];
@@ -293,11 +293,9 @@ export function ResearchProgress({ state, className }: ResearchProgressProps) {
                               ? 'active'
                               : 'pending';
                         const collectionIdForPhase = (() => {
-                          if (phaseKey === 'searching') return `${objectiveId}-search-hits`;
-                          if (phaseKey === 'deduplicating') return `${objectiveId}-unique-urls`;
-                          if (phaseKey === 'analyzing') return `${objectiveId}-analyzed`;
-                          if (phaseKey === 'consolidating') return `${objectiveId}-consolidated`;
-                          if (phaseKey === 'synthesizing') return undefined;
+                          if (phaseKey === 'deep-search') return `${objectiveId}-search-hits`;
+                          if (phaseKey === 'extraction') return `${objectiveId}-extracted`;
+                          if (phaseKey === 'synthesis') return undefined;
                           return undefined;
                         })();
 
@@ -308,11 +306,11 @@ export function ResearchProgress({ state, className }: ResearchProgressProps) {
                               const labels: Record<string, string> = {
                                 'objective': 'Objective',
                                 'query-generation': 'Query generation',
-                                'searching': 'Searching',
-                                'deduplicating': 'Deduplicating',
-                                'analyzing': 'Analyzing',
-                                'consolidating': 'Consolidating',
-                                'synthesizing': 'Synthesizing',
+                                'deep-search': 'Deep search',
+                                'assessment': 'Assessment',
+                                'fetching': 'Fetching',
+                                'extraction': 'Extraction',
+                                'synthesis': 'Synthesis',
                               };
                               return labels[phaseKey];
                             })()}
@@ -351,20 +349,15 @@ export function ResearchProgress({ state, className }: ResearchProgressProps) {
                                 )}
                               </div>
                             )}
-                            {/* Searching summary chips (with queries count chip) */}
-                            {phaseKey === 'searching' && (p?.details?.summary || (p?.details?.queries && p.details.queries.length > 0)) && (
+                            {/* Deep search summary chips */}
+                            {phaseKey === 'deep-search' && (p?.details?.summary || (p?.details?.queries && p.details.queries.length > 0)) && (
                               <ChainOfThoughtSearchResults>
                                 <ChainOfThoughtSearchResult>
                                   {(p?.details?.summary?.queries ?? p?.details?.queries?.length ?? '—')} queries
                                 </ChainOfThoughtSearchResult>
                                 {typeof p?.details?.summary?.hits !== 'undefined' && (
                                   <ChainOfThoughtSearchResult>
-                                    {p.details.summary!.hits} hits
-                                  </ChainOfThoughtSearchResult>
-                                )}
-                                {typeof p?.details?.summary?.unique !== 'undefined' && (
-                                  <ChainOfThoughtSearchResult>
-                                    {p.details.summary!.unique} unique
+                                    {p.details.summary!.hits} documents
                                   </ChainOfThoughtSearchResult>
                                 )}
                               </ChainOfThoughtSearchResults>
@@ -390,40 +383,26 @@ export function ResearchProgress({ state, className }: ResearchProgressProps) {
                                 )}
                               </>
                             )}
-                            {/* Subphase descriptions with pulse animation and dynamic counts */}
-                            {phaseKey === 'analyzing' && status === 'active' && (
+                            {/* Subphase descriptions with pulse animation */}
+                            {phaseKey === 'assessment' && status === 'active' && (
                               <div className="text-xs text-muted-foreground animate-pulse">
-                                {p?.details?.metrics?.analyzed?.total
-                                  ? `Analyzing ${p.details.metrics.analyzed.total} relevant documents`
-                                  : 'Extracting insights from discovered documents'}
+                                Evaluating document relevance and extraction strategy
                               </div>
                             )}
-                            {phaseKey === 'consolidating' && status === 'active' && (
+                            {phaseKey === 'fetching' && status === 'active' && (
                               <div className="text-xs text-muted-foreground animate-pulse">
-                                {p?.details?.metrics?.consolidated?.total
-                                  ? `Consolidating findings from ${p.details.metrics.consolidated.total} documents`
-                                  : 'Synthesizing key findings across all sources'}
+                                Retrieving full content from selected sources
                               </div>
                             )}
-                            {phaseKey === 'synthesizing' && status === 'active' && (
+                            {phaseKey === 'extraction' && status === 'active' && (
                               <div className="text-xs text-muted-foreground animate-pulse">
-                                Crafting comprehensive research summary
+                                Extracting targeted information from documents
                               </div>
                             )}
-                            {/* Keep fetched and high-signal metrics for earlier phases */}
-                            {p?.details?.metrics && (p.details.metrics.fetched || p.details.metrics.highSignal) && (
-                              <ChainOfThoughtSearchResults>
-                                {p.details.metrics.fetched && (
-                                  <ChainOfThoughtSearchResult>
-                                    Fetched {p.details.metrics.fetched.ok}/{p.details.metrics.fetched.total}
-                                  </ChainOfThoughtSearchResult>
-                                )}
-                                {p.details.metrics.highSignal && (
-                                  <ChainOfThoughtSearchResult>
-                                    High-signal {p.details.metrics.highSignal.ok}/{p.details.metrics.highSignal.total}
-                                  </ChainOfThoughtSearchResult>
-                                )}
-                              </ChainOfThoughtSearchResults>
+                            {phaseKey === 'synthesis' && status === 'active' && (
+                              <div className="text-xs text-muted-foreground animate-pulse">
+                                Synthesizing research findings
+                              </div>
                             )}
                             {/* Sample domains (minimal, with favicons) */}
                             {p?.details?.samples && p.details.samples.length > 0 && (

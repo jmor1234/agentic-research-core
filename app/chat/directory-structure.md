@@ -83,9 +83,6 @@ components/
 │                               # - Details: ObjectiveDetails shows full objective text and full lists
 │                               # - Multiple objectives can be open simultaneously; calm defaults for concurrency
 │
-├── extraction-progress.tsx     # Task-based extraction progress component
-│                               # - Shows extraction session (X/Y URLs) as URL rows inside a Task
-│
 ├── app-sidebar.tsx             # Thread list + actions (New, Rename, Delete, Delete all)
 └── ui/                         # shadcn/ui primitives (button, input, sheet, sidebar, etc.)
 
@@ -101,7 +98,6 @@ lib/
 │
 ├── streaming-types.ts          # TypeScript types for all tool progress streaming
 │                               # - Research types: ResearchSessionData, ResearchObjectiveData, ResearchPhaseData
-│                               # - Extraction types: ExtractionSessionData, ExtractionUrlData
 │                               # - Tool status types: ToolStatusData for simple tools
 │                               # - **Context warning type**: ContextWarningData for persistent context alerts
 │                               # - Transient types: ResearchOperationData, SearchProgressData, ResearchErrorData

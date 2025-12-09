@@ -407,43 +407,9 @@ export class TraceLogger {
         });
     }
 
-    // Emit extraction session progress
-    emitExtractionSession(data: {
-        status: 'starting' | 'active' | 'complete' | 'error';
-        totalUrls: number;
-        completedUrls: number;
-        error?: string;
-    }): void {
-        if (!this.streamWriter) return;
-        this.streamWriter.write({
-            type: 'data-extraction-session',
-            id: 'current-extraction',
-            data: {
-                ...data,
-                startTime: this.startTime,
-            },
-        });
-    }
-
-    // Emit individual URL extraction progress
-    emitExtractionUrl(urlId: string, data: {
-        url: string;
-        status: 'pending' | 'retrieving' | 'extracting' | 'complete' | 'failed';
-        phase?: 'retrieval' | 'extraction';
-        progress: number;
-        error?: string;
-    }): void {
-        if (!this.streamWriter) return;
-        this.streamWriter.write({
-            type: 'data-extraction-url',
-            id: urlId,
-            data,
-        });
-    }
-
-    // Emit large collection updates (search hits, deduped urls, etc.)
+    // Emit large collection updates (search hits, citations)
     emitCollectionUpdate(collectionId: string, data: {
-        kind: 'search_hits' | 'unique_urls' | 'retrieved' | 'high_signal' | 'analyzed' | 'consolidated' | 'citations';
+        kind: 'search_hits' | 'citations';
         action: 'replace' | 'append';
         total?: number;
         items: { url: string; title?: string; domain?: string }[];

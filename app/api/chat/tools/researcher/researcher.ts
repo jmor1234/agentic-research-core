@@ -5,67 +5,70 @@ import { orchestrateResearchExecution, ResearchExecutionResult } from "@/app/api
 import { EXA_CATEGORIES } from "@/app/api/chat/tools/researchOrchestratorTool/constants";
 import type { ResearchPlan } from "../researchOrchestratorTool/researchStrategy/schema";
 
-interface ResearchPlanResult {
+interface ResearchResult {
   report: string;
 }
 
-const TOOL_NAME = "executeResearchPlanTool" as const;
+const TOOL_NAME = "researcher" as const;
 
-const researchObjectiveSchema = z.object({
-  focusedObjective: z
-    .string()
-    .describe(
-      "Clear, focused statement of the specific research objective for this iteration"
+/**
+ * Schema for a research objective.
+ *
+ * Each objective is a complete briefing for the researcher agent.
+ * The researcher starts with zero context — include everything relevant.
+ */
+const objectiveSchema = z.object({
+  focusedObjective: z.string().describe(
+    "What the researcher needs to understand and investigate. The core question or topic."
+  ),
+
+  focusAreas: z.array(z.string()).describe(
+    "Specific dimensions, aspects, or questions to explore within this objective."
+  ),
+
+  keyEntities: z.array(z.string()).describe(
+    "Critical terms, names, or concepts the researcher must know about."
+  ),
+
+  categories: z.array(z.string()).optional().describe(
+    "Content types to search (e.g., 'research paper', 'news', 'company'). Omit for broad search."
+  ),
+
+  timeContext: z.object({
+    startDate: z.string().optional().describe("Start date in YYYY-MM-DD format."),
+    endDate: z.string().optional().describe("End date in YYYY-MM-DD format."),
+    recencyBias: z.enum(["critical", "preferred", "neutral"]).default("neutral").describe(
+      "How important recent information is for this research."
     ),
-  focusAreas: z
-    .array(z.string())
-    .describe(
-      "Specific aspects or questions to investigate for this focused objective"
-    ),
-  keyEntities: z
-    .array(z.string())
-    .describe(
-      "Important entities, concepts, or terms central to this research objective"
-    ),
-  recommendedCategories: z
-    .array(z.string())
-    .describe(
-      "Exa content categories most relevant to this research objective"
-    ),
-  rationale: z
-    .string()
-    .describe(
-      "Brief explanation of why this specific objective will advance the overall research"
-    ),
-  timeConstraints: z
-    .object({
-      startDate: z.string().optional(),
-      endDate: z.string().optional(),
-      recencyRequired: z.enum(["high", "medium", "low"]).default("medium"),
-    })
-    .optional()
-    .describe("Temporal constraints for the research if applicable"),
+  }).optional().describe(
+    "Time bounds for the research. Use when recency matters."
+  ),
 });
 
-export const executeResearchPlanTool = tool({
+/**
+ * Researcher Tool.
+ *
+ * A specialist research agent that discovers, assesses, extracts, and synthesizes
+ * information based on provided objectives. Each objective is a complete briefing.
+ *
+ * Multiple objectives execute in parallel for efficiency.
+ */
+export const researcher = tool({
   description:
-    "Primary knowledge retrieval and synthesis system. Retrieves and processes information about specified topics, building understanding through focused objectives. Executes multiple independent objectives in parallel for efficiency.",
+    "A specialist research agent. Provide focused objectives — the researcher will discover, assess, extract, and synthesize relevant information. Multiple objectives execute in parallel.",
   inputSchema: z.object({
-    researchPlan: z
-      .array(researchObjectiveSchema)
-      .min(1)
-      .describe(
-        "An array of one or more research objectives. If multiple objectives are provided, they will be executed in parallel to improve efficiency. For sequential tasks, provide an array with a single objective."
-      ),
+    objectives: z.array(objectiveSchema).min(1).describe(
+      "Research objectives to investigate. Each is a complete briefing — include all relevant context."
+    ),
   }),
-  execute: async ({ researchPlan }: { researchPlan: z.infer<typeof researchObjectiveSchema>[] }) => {
+  execute: async ({ objectives }: { objectives: z.infer<typeof objectiveSchema>[] }) => {
     const logger = getLogger();
-    logger?.logToolCallStart(TOOL_NAME, { planSize: researchPlan.length });
+    logger?.logToolCallStart(TOOL_NAME, { objectiveCount: objectives.length });
 
     // Emit session starting status
     logger?.emitSessionProgress({
       status: 'starting',
-      totalObjectives: researchPlan.length,
+      totalObjectives: objectives.length,
       completedObjectives: 0,
     });
 
@@ -76,8 +79,8 @@ export const executeResearchPlanTool = tool({
       day: "numeric",
     });
 
-    console.log(`\n### Executing ${TOOL_NAME} with ${researchPlan.length} objective(s) ###`);
-    if (researchPlan.length > 1) {
+    console.log(`\n### Executing ${TOOL_NAME} with ${objectives.length} objective(s) ###`);
+    if (objectives.length > 1) {
       console.log(`   -> Objectives will be executed in parallel.`);
     }
 
@@ -88,7 +91,7 @@ export const executeResearchPlanTool = tool({
 
     try {
       // Emit initial objective statuses
-      researchPlan.forEach((objective, index) => {
+      objectives.forEach((objective, index) => {
         const objectiveId = `objective-${index}`;
         logger?.emitObjectiveProgress(objectiveId, {
           objective: objective.focusedObjective,
@@ -96,26 +99,49 @@ export const executeResearchPlanTool = tool({
           progress: 0,
           focusAreas: objective.focusAreas,
           keyEntities: objective.keyEntities,
-          categories: (objective.recommendedCategories as string[]) || [],
+          categories: objective.categories || [],
         });
       });
-      const researchPromises = researchPlan.map((objective, index) => {
+
+      const researchPromises = objectives.map((objective, index) => {
         const objectiveId = `objective-${index}`;
-        const singleResearchPlan: ResearchPlan = {
+
+        // Map to internal ResearchPlan format
+        const researchPlan: ResearchPlan = {
           focusedObjective: objective.focusedObjective,
           focusAreas: objective.focusAreas,
           keyEntities: objective.keyEntities,
-          recommendedCategories: (objective.recommendedCategories as (typeof EXA_CATEGORIES)[number][]) || [],
-          rationale: objective.rationale,
-          timeContext: objective.timeConstraints,
+          recommendedCategories: (objective.categories as (typeof EXA_CATEGORIES)[number][]) || [],
+          timeContext: objective.timeContext
+            ? {
+                startDate: objective.timeContext.startDate,
+                endDate: objective.timeContext.endDate,
+                recencyRequired: objective.timeContext.recencyBias === "critical"
+                  ? "high"
+                  : objective.timeContext.recencyBias === "preferred"
+                    ? "medium"
+                    : "low",
+              }
+            : undefined,
         };
 
-        console.log(
-          `  [Objective ${index + 1}/${researchPlan.length}] Starting: "${objective.focusedObjective.substring(0, 100)}..."`
-        );
-        logger?.logToolInternalStep(TOOL_NAME, `START_PARALLEL_OBJECTIVE_${index}`, {
-          objective: objective.focusedObjective,
-        });
+        // Console: full objective details
+        console.log(`\n  ┌─ [Objective ${index + 1}/${objectives.length}] ─────────────────────────────────────`);
+        console.log(`  │ Focused: ${objective.focusedObjective}`);
+        console.log(`  │ Focus Areas: ${objective.focusAreas.join(', ')}`);
+        console.log(`  │ Key Entities: ${objective.keyEntities.join(', ')}`);
+        if (objective.categories?.length) {
+          console.log(`  │ Categories: ${objective.categories.join(', ')}`);
+        }
+        if (objective.timeContext) {
+          const start = objective.timeContext.startDate ?? 'any';
+          const end = objective.timeContext.endDate ?? 'now';
+          console.log(`  │ Time: ${start} → ${end} (recency: ${objective.timeContext.recencyBias})`);
+        }
+        console.log(`  └──────────────────────────────────────────────────────────────`);
+
+        // TraceLogger: full objective
+        logger?.logToolInternalStep(TOOL_NAME, 'OBJECTIVE_RECEIVED', objective);
 
         // Emit objective starting status
         logger?.emitObjectiveProgress(objectiveId, {
@@ -124,17 +150,17 @@ export const executeResearchPlanTool = tool({
           progress: 0.1,
           focusAreas: objective.focusAreas,
           keyEntities: objective.keyEntities,
-          categories: (objective.recommendedCategories as string[]) || [],
+          categories: objective.categories || [],
         });
 
         // Update session to active
         logger?.emitSessionProgress({
           status: 'active',
-          totalObjectives: researchPlan.length,
+          totalObjectives: objectives.length,
           completedObjectives: completedCount,
         });
 
-        return orchestrateResearchExecution(singleResearchPlan, formattedDate, index, objectiveId);
+        return orchestrateResearchExecution(researchPlan, formattedDate, index, objectiveId);
       });
 
       const results = await Promise.allSettled(researchPromises);
@@ -144,7 +170,7 @@ export const executeResearchPlanTool = tool({
       const reportParts: string[] = [];
 
       results.forEach((result, index) => {
-        const objective = researchPlan[index].focusedObjective;
+        const objective = objectives[index].focusedObjective;
         const objectiveId = `objective-${index}`;
 
         if (result.status === "fulfilled") {
@@ -195,7 +221,7 @@ export const executeResearchPlanTool = tool({
         // Update session progress
         logger?.emitSessionProgress({
           status: 'active',
-          totalObjectives: researchPlan.length,
+          totalObjectives: objectives.length,
           completedObjectives: completedCount,
         });
       });
@@ -215,31 +241,31 @@ export const executeResearchPlanTool = tool({
       }
 
       if (reportParts.length === 0 && failedObjectives.length > 0) {
-        finalReport = `## Research Plan Execution Summary\n\nAll research objectives failed. Please review the errors above and consider refining your search criteria.\n\n${finalReport}`;
+        finalReport = `## Research Execution Summary\n\nAll research objectives failed. Please review the errors above and consider refining your search criteria.\n\n${finalReport}`;
       }
 
       console.log(
-        `[${TOOL_NAME}] Consolidation complete. Successful: ${researchPlan.length - failedObjectives.length}, Failed: ${failedObjectives.length}`
+        `[${TOOL_NAME}] Consolidation complete. Successful: ${objectives.length - failedObjectives.length}, Failed: ${failedObjectives.length}`
       );
 
       // Emit final session status
       logger?.emitSessionProgress({
-        status: failedObjectives.length === researchPlan.length ? 'error' : 'complete',
-        totalObjectives: researchPlan.length,
+        status: failedObjectives.length === objectives.length ? 'error' : 'complete',
+        totalObjectives: objectives.length,
         completedObjectives: completedCount,
         error: failedObjectives.length > 0 ? `${failedObjectives.length} objectives failed` : undefined,
       });
     } catch (e) {
       error = e;
       console.error(`[${TOOL_NAME}] Unexpected error during execution:`, e);
-      finalReport = `## Unexpected Error During Research Plan Execution\n\nAn unexpected error occurred: ${
+      finalReport = `## Unexpected Error During Research Execution\n\nAn unexpected error occurred: ${
         e instanceof Error ? e.message : String(e)
       }\n\nThis typically indicates a system issue rather than a problem with your research objectives.`;
 
       // Emit error session status
       logger?.emitSessionProgress({
         status: 'error',
-        totalObjectives: researchPlan.length,
+        totalObjectives: objectives.length,
         completedObjectives: completedCount,
         error: e instanceof Error ? e.message : String(e),
       });
@@ -261,12 +287,10 @@ export const executeResearchPlanTool = tool({
 
     console.log(`### ${TOOL_NAME} Execution Finished ###\n`);
 
-    const result: ResearchPlanResult = {
+    const result: ResearchResult = {
       report: finalReport,
     };
 
     return result;
   },
 });
-
-

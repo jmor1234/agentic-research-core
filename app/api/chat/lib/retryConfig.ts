@@ -1,9 +1,12 @@
 export type RetryPhase =
   | 'queryGen'
+  | 'assessment'
+  | 'extraction'
+  | 'finalSynthesis'
+  // Legacy phases (kept for backward compatibility)
   | 'sqa'
   | 'contentAnalysis'
-  | 'consolidation'
-  | 'finalSynthesis';
+  | 'consolidation';
 
 function readNumberEnv(name: string, fallback: number): number {
   const v = process.env[name];
@@ -13,27 +16,36 @@ function readNumberEnv(name: string, fallback: number): number {
 }
 
 const DEFAULT_TIMEOUTS: Record<RetryPhase, number> = {
-  queryGen: 20_000,
+  queryGen: 30_000,
+  assessment: 45_000,     // Opus assessment of all results
+  extraction: 30_000,     // Haiku per-document extraction
+  finalSynthesis: 90_000,
+  // Legacy
   sqa: 10_000,
   contentAnalysis: 25_000,
   consolidation: 15_000,
-  finalSynthesis: 60_000, // Increased for complex synthesis
 };
 
 const PHASE_TIMEOUT_ENV: Record<RetryPhase, string> = {
   queryGen: 'LLM_TIMEOUT_QUERY_GEN_MS',
+  assessment: 'LLM_TIMEOUT_ASSESSMENT_MS',
+  extraction: 'LLM_TIMEOUT_EXTRACTION_MS',
+  finalSynthesis: 'LLM_TIMEOUT_FINAL_SYNTHESIS_MS',
+  // Legacy
   sqa: 'LLM_TIMEOUT_SQA_MS',
   contentAnalysis: 'LLM_TIMEOUT_CONTENT_ANALYSIS_MS',
   consolidation: 'LLM_TIMEOUT_CONSOLIDATION_MS',
-  finalSynthesis: 'LLM_TIMEOUT_FINAL_SYNTHESIS_MS',
 };
 
 const PHASE_ATTEMPTS_ENV: Record<RetryPhase, string> = {
   queryGen: 'LLM_RETRY_MAX_ATTEMPTS_QUERY_GEN',
+  assessment: 'LLM_RETRY_MAX_ATTEMPTS_ASSESSMENT',
+  extraction: 'LLM_RETRY_MAX_ATTEMPTS_EXTRACTION',
+  finalSynthesis: 'LLM_RETRY_MAX_ATTEMPTS_FINAL_SYNTHESIS',
+  // Legacy
   sqa: 'LLM_RETRY_MAX_ATTEMPTS_SQA',
   contentAnalysis: 'LLM_RETRY_MAX_ATTEMPTS_CONTENT_ANALYSIS',
   consolidation: 'LLM_RETRY_MAX_ATTEMPTS_CONSOLIDATION',
-  finalSynthesis: 'LLM_RETRY_MAX_ATTEMPTS_FINAL_SYNTHESIS',
 };
 
 export function getPhaseTimeoutMs(phase: RetryPhase): number {
@@ -54,5 +66,3 @@ export function getBaseBackoffMs(): number {
 export function getMaxBackoffMs(): number {
   return readNumberEnv('LLM_RETRY_MAX_BACKOFF_MS', 8000);
 }
-
-

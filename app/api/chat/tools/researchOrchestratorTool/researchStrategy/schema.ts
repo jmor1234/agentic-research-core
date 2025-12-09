@@ -19,11 +19,6 @@ export const researchPlannerSchema = z.object({
     .describe(
       "Exa content categories most relevant to this research objective"
     ),
-  rationale: z
-    .string()
-    .describe(
-      "Explanation of why this specific objective and approach will advance the overall research"
-    ),
   keyEntities: z
     .array(z.string())
     .describe(

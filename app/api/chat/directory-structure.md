@@ -10,14 +10,15 @@ app/api/chat/
 │                               # - **Wraps streamText with createUIMessageStream for progress streaming**
 │                               # - **Injects stream writer into TraceLogger for tool progress emissions**
 │                               # - **Emits context warning** if thread approaching limits (70k/85k/95k)
-│                               # - Configures streamText with tools and Anthropic options
+│                               # - Configures streamText with tools: researcher, thinkTool
 │                               # - Receives `{ id, messages }`; uses `id` as threadId for per-thread accounting
 │                               # - Returns createUIMessageStreamResponse({ stream })
 │
-├── systemPrompt.ts             # Primary agent instructions (concise, non-prescriptive)
-│                               # - Iterative/parallel research guidance
-│                               # - Decision/stop criteria, source quality heuristics
-│                               # - Response style and citation expectations
+├── systemPrompt.ts             # Primary agent instructions - "briefing a specialist" mental model
+│                               # - Researcher tool is a specialist with amnesia (each call = complete briefing)
+│                               # - Internal knowledge guides questions; research determines truth
+│                               # - Briefing quality = research quality
+│                               # - Independent objectives → parallel; dependent → sequential
 │                               # - Split architecture: stable instructions (cached 5m) + dynamic context (fresh)
 │
 ├── lib/
@@ -49,14 +50,12 @@ app/api/chat/
 │   │                           # - **Stream writer injection for real-time progress emissions**
 │   │                           # - **Comprehensive emission methods:**
 │   │                           #   • Research: emitSessionProgress, emitObjectiveProgress, emitPhaseProgress
-│   │                           #   • Extraction: emitExtractionSession, emitExtractionUrl
 │   │                           #   • Tools: emitToolStatus for think tool
 │   │                           #   • Context: emitContextWarning for persistent context alerts
 │   │                           #   • Operations: emitOperation, emitSearchProgress, emitError
 │   │                           #   • Collections: emitCollectionUpdate(id, { kind, action, total?, items })
 │   │                           #   • Sources: emitSources(objectiveId?, { items }) for curated Sources tab
-│   │                           # - emitPhaseProgress supports details.summary (queries→hits→unique), details.samples (domains/URLs),
-│   │                           #   details.queries (query chips), details.subphase, details.metrics (fetched/highSignal/analyzed/consolidated)
+│   │                           # - emitPhaseProgress supports details.summary, details.samples, details.queries, details.subphase, details.metrics
 │   │                           # - Aggregated retry metrics per phase
 │   │                           # - Writes section files + overview file in /logs
 │   ├── llmRetry.ts             # Timeout + retry wrapper for LLM calls
@@ -65,93 +64,93 @@ app/api/chat/
 │   │                           # - Error classification (retryable vs non-retryable)
 │   └── retryConfig.ts          # Environment-driven retry/timeout configuration
 │                               # - Per-phase timeout defaults with env overrides
+│                               # - Phases: queryGen, assessment, extraction, finalSynthesis
 │                               # - Max attempts and backoff settings
 │
 └── tools/                      # Tools callable by the primary agent
     │
-    ├── executeResearchPlanTool/
-    │   └── executeResearchPlanTool.ts  # Entry tool for executing research plans
-    │                                    # - Accepts an array of research objectives
-    │                                    # - **Emits session-level progress (starting/active/complete)**
-    │                                    # - **Emits individual objective progress updates**
-    │                                    # - Runs each objective in parallel (Promise.allSettled)
-    │                                    # - Calls researchOrchestrator per objective
-    │                                    # - Merges per-objective Markdown reports (lists failures)
+    ├── researcher/
+    │   └── researcher.ts       # Entry tool for research - "briefing a specialist"
+    │                           # - Accepts array of objectives (each is a complete briefing):
+    │                           #   • focusedObjective: core question/topic
+    │                           #   • focusAreas: specific dimensions to explore
+    │                           #   • keyEntities: critical terms/names/concepts
+    │                           #   • categories: optional content types (research paper, news, etc.)
+    │                           #   • timeContext: optional date bounds + recencyBias (critical/preferred/neutral)
+    │                           # - **Emits session-level progress (starting/active/complete)**
+    │                           # - **Emits individual objective progress updates**
+    │                           # - Runs each objective in parallel (Promise.allSettled)
+    │                           # - Calls researchOrchestrator per objective
+    │                           # - Merges per-objective Markdown reports (lists failures)
     │
     ├── thinkTool/
-    │   └── think-tool.ts        # Reasoning space for analysis, planning, and tracking insights
-    │                            # - **Emits transient status during thinking**
+    │   └── think-tool.ts       # Reasoning space for analysis, planning, and tracking insights
+    │                           # - **Emits transient status during thinking**
     │
-    ├── targetedExtractionTool/   # Targeted depth on specific URLs (separate from discovery)
-    │   ├── targetedExtractionTool.ts # **Emits extraction session and per-URL progress**
-    │   ├── types.ts
-    │   ├── constants.ts
-    │   ├── retrieval/
-    │   │   └── executor.ts       # Exa content retrieval with optional live crawl/subpages
-    │   │                         # - **Emits retrieval progress per URL**
-    │   └── extraction/
-    │       ├── agent.ts          # Gemini structured extraction
-    │       │                     # - **Emits extraction progress per URL**
-    │       ├── prompt.ts
-    │       ├── schema.ts
-    │       └── types.ts
+    ├── exa/                    # Standalone Exa search utility (if needed outside pipeline)
     │
-    └── researchOrchestratorTool/ # Core pipeline for a single research objective
-        ├── researchOrchestrator.ts  # Orchestrates end-to-end:
-        │                            #   Query gen → Exa search → canonicalized dedup →
-        │                            #   Exa full-text (batched, rate-limited) → SQA (full text) →
-        │                            #   Content analysis → Consolidation → Final synthesis
+    └── researchOrchestratorTool/ # Core 6-phase pipeline for a single research objective
+        │
+        ├── researchOrchestrator.ts  # Orchestrates end-to-end (NEW PIPELINE):
+        │                            #   1. Query Generation (Opus) → mainQuery + additionalQueries
+        │                            #   2. Deep Search (Exa) → results + response-level context (combined summaries)
+        │                            #   3. Opus Assessment → extract vs skip decisions for all docs
+        │                            #   4. Selective Fetch → full text only for 'extract' docs (with crawl options)
+        │                            #   5. Haiku Extraction → parallel targeted extraction (50 max concurrency)
+        │                            #   6. Final Synthesis (Sonnet) → heterogeneous input (extracted + context-only)
         │                            # - **Emits phase progress updates at boundaries**
         │                            # - Emits sample domains/URLs + search summary counts for UI
-        │                            # - Emits full query list on query-generation for UI chips/Details
-        │                            # - Emits subphase + metric details during analyzing/consolidating
-        │                            # - Streams large sets via emitCollectionUpdate (search_hits, unique_urls, retrieved, high_signal, analyzed, consolidated)
+        │                            # - Streams large sets via emitCollectionUpdate
         │                            # - Seeds curated sources via emitSources and finalizes post-synthesis
-        │                            # - Re-emits objective context (focusAreas, keyEntities, categories) with each phase via emitObjectiveProgress
-        │                            # - **Emits operation messages for user feedback**
         │                            # - Phase summaries with duration_ms + compact stats
-        │                            # - Deterministic errors + partial successes
+        │                            # - Graceful degradation: partial failures don't block pipeline
         │
         ├── constants.ts            # Shared constants (e.g., EXA_CATEGORIES)
         │
         ├── exaSearch/              # Exa API wrappers and orchestration
-        │   ├── executor.ts         # Orchestrates Exa search per objective (concurrency chunks)
-        │   ├── exaClient.ts        # Exa SDK wrappers: searchExa(), getContents(); 80ms rate limiter
-        │   ├── types.ts            # ExaSearchConfig/Hit/Outcome types
+        │   ├── exaClient.ts        # Exa SDK wrappers:
+        │   │                       # - searchDeep(): Deep Search with dynamic results + context summaries
+        │   │                       # - fetchFullTextContentsWithOptions(): full text with crawl options (liveCrawl, subpages)
+        │   │                       # - 80ms rate limiter (~12.5 QPS)
+        │   ├── types.ts            # ExaDeepSearchConfig, ExaDeepSearchHit, ExaDeepSearchResponse
+        │   │                       # - Deep Search: type='deep', numResults=10, context=true (response-level)
         │   └── constants.ts        # defaultExaSearchOptions, concurrency constants
         │
         ├── researchStrategy/
-        │   └── schema.ts           # ResearchPlan schema (focusedObjective, focusAreas, etc.)
+        │   └── schema.ts           # ResearchPlan schema (focusedObjective, focusAreas, keyEntities, etc.)
         │
-        ├── queryGeneration/
-        │   ├── agent.ts            # Anthropic (Claude) → keyword + neural queries
-        │   ├── prompt.ts           # Query strategy guidance
-        │   ├── schema.ts           # QueryGenerationOutput schema
+        ├── queryGeneration/        # Phase 1: Query formulation for Deep Search
+        │   ├── agent.ts            # Opus → semantic queries for Deep Search
+        │   ├── prompt.ts           # Query strategy for neural/semantic search (not keyword)
+        │   ├── schema.ts           # mainQuery + additionalQueries[] (max 5) + includeText/excludeText filters
         │   └── types.ts
         │
-        ├── signalQualityAssessment/
-        │   ├── agent.ts            # Gemini 2.5 flash-lite → relevance on full text
-        │   ├── prompt.ts           # Assessment policy (concise rationale)
-        │   ├── schema.ts           # isHighSignal + rationale
-        │   └── types.ts            # SQAInput (with fullText) / SQAOutput
+        ├── opusAssessment/         # Phase 3: Intelligent document triage (NEW)
+        │   ├── agent.ts            # Opus 4.5 → assesses entire search landscape at once
+        │   │                       # - Evaluates redundancy across sources
+        │   │                       # - Identifies high-value docs for extraction
+        │   │                       # - Determines extraction objectives per doc
+        │   │                       # - Configures crawl options for deep exploration
+        │   ├── prompt.ts           # Assessment policy: extract vs skip, crawl decisions
+        │   ├── schema.ts           # documentAssessments[]: action, extractionObjective, crawlOptions
+        │   └── types.ts            # OpusAssessmentInput/Output, DocumentAssessment
         │
-        ├── contentAnalysis/
-        │   ├── agent.ts            # Gemini 2.5 flash-lite → findings + evidence + summary
-        │   ├── constants.ts        # Concurrency limits and batch delays
-        │   ├── prompt.ts           # Analysis policy (evidence discipline; concision)
-        │   ├── schema.ts           # Structured analysis output schema
-        │   └── types.ts
+        ├── sonnetExtraction/       # Phase 5: Targeted information extraction (uses Haiku)
+        │   ├── agent.ts            # Haiku → extracts based on Opus-provided objectives
+        │   │                       # - Evidence-grounded: quotes relevant passages
+        │   │                       # - Batch processing with 50 max concurrency
+        │   │                       # - Graceful degradation: failed extractions return null
+        │   ├── prompt.ts           # Extraction policy: findings + evidence + relevance
+        │   ├── schema.ts           # findings[]: insight, evidence, relevance + summary
+        │   └── types.ts            # SonnetExtractionInput/Output
         │
-        ├── researchConsolidation/
-        │   ├── agent.ts            # Gemini 2.5 flash-lite → essential contributions
-        │   ├── prompt.ts           # Consolidation policy (primary contribution; minimal findings)
-        │   ├── schema.ts           # Consolidated document schema
-        │   └── types.ts
-        │
-        └── finalSynthesis/
-            ├── agent.ts            # Anthropic (Claude) → final Markdown report (generateText)
-            ├── prompt.ts           # Synthesis policy; output format; disciplined citations (inline [Title](URL))
-            └── types.ts            # FinalSynthesisAgentInput / FinalSynthesisAgentOutput (finalDocument only)
+        └── finalSynthesis/         # Phase 6: Report generation
+            ├── agent.ts            # Sonnet → final Markdown report
+            │                       # - Heterogeneous input: extracted docs (deep) + context-only docs (breadth)
+            │                       # - Disciplined inline citations [Title](URL)
+            ├── prompt.ts           # Synthesis policy; output format; citation requirements
+            ├── schema.ts           # FinalSynthesisAgentOutput schema
+            └── types.ts            # SynthesisDocument (optional extraction), FinalSynthesisAgentInput (includes searchContext)
 
 ---
 
@@ -184,17 +183,30 @@ app/api/export-pdf/             # PDF Export API Endpoint
 ---
 
 ## Execution flow (high level)
+
 1) Client → POST /api/chat/route.ts (UIMessage parts) → createUIMessageStream wrapper → streamText
 2) Route applies three-tier caching: tools (cached 1h) + system (stable cached, dynamic fresh) + conversation history (cached 5m)
 3) **RequestContext (logger + threadId) injected via AsyncLocalStorage**
-4) Primary agent plans tool usage; tools access logger and threadId from context for thread-isolated operations; cache performance tracked in real-time
+4) Primary agent "briefs the researcher" with focused objectives; tools access logger and threadId from context
 5) **Tools emit real-time progress via logger's stream writer → data parts stream to frontend**
-6) executeResearchPlanTool runs objectives in parallel → researchOrchestrator per objective
-7) **Each research phase emits progress updates (query-gen, searching, analyzing, etc.)**, including optional details.summary (queries→hits→unique) and details.samples (domains/URLs) for UI richness
-8) Orchestrator phases log summaries (duration_ms, counts) and provide small sample URLs for visibility
+6) researcher tool runs objectives in parallel → researchOrchestrator per objective
+7) **New 6-phase pipeline per objective:**
+   - Phase 1: Query Generation (Opus) → semantic queries for Deep Search
+   - Phase 2: Deep Search (Exa) → results + response-level context (combined summaries)
+   - Phase 3: Opus Assessment → intelligent extract/skip decisions
+   - Phase 4: Selective Fetch → full text for 'extract' docs only (with crawl options)
+   - Phase 5: Haiku Extraction → parallel targeted extraction (50 max concurrency)
+   - Phase 6: Final Synthesis (Sonnet) → heterogeneous input (extracted + context-only)
+8) Orchestrator phases log summaries (duration_ms, counts) and emit progress updates
 9) Final synthesis returns Markdown report → route streams to client (reasoning included) + cache metrics (USD costs, efficiency)
 10) **Frontend onData callback updates ResearchState → ResearchProgress component renders**
-11) **PDF export**: User clicks PDF button → POST /api/export-pdf → markdown cleaned (strips pre-H1 content) → HTML → PDF → browser download
+11) **PDF export**: User clicks PDF button → POST /api/export-pdf → markdown cleaned → HTML → PDF → browser download
+
+Models by phase:
+- **Query Generation**: claude-opus-4-5-20251101
+- **Opus Assessment**: claude-opus-4-5-20251101
+- **Haiku Extraction**: claude-haiku-4-5-20251001
+- **Final Synthesis**: claude-sonnet-4-5-20250929
 
 Notes:
 - All LLM phases wrapped with timeout + retry (withRetry): per-phase timeouts, exponential backoff, error classification.
@@ -202,6 +214,7 @@ Notes:
 - Three-tier Anthropic prompt caching delivers 60-80% cost reduction and 2-3x speed improvement with cache hit rates.
 - Cache performance tracked in real-time: efficiency percentages, USD cost calculations, session-level accumulation.
 - System prompt split ensures maximum cache reuse: stable instructions cached across sessions, only dynamic context marked fresh.
-- Exa crawl options (livecrawl/subpages) are handled by targetedExtractionTool, not the orchestrator pipeline.
-- URL canonicalization is applied before dedup and for final citations; original URLs are used for fetching.
-- Rate limiting for Exa is ~12.5 QPS (80 ms queue); batching is used across phases for throughput.
+- Exa crawl options (liveCrawl, subpages, subpageTargets) now integrated into main pipeline via Opus Assessment decisions.
+- Graceful degradation throughout: partial fetch/extraction failures don't block synthesis.
+- Skip ≠ exclude: skipped docs still contribute context summaries to synthesis (breadth), while extracted docs provide depth.
+- Rate limiting for Exa is ~12.5 QPS (80 ms queue); Haiku extraction batched at 50 max concurrency.

@@ -1,12 +1,14 @@
 import { getLogger } from "@/app/api/chat/lib/traceLogger";
-import { getPhaseMaxAttempts, getPhaseTimeoutMs, getBaseBackoffMs, getMaxBackoffMs } from "@/app/api/chat/lib/retryConfig";
+import {
+  getPhaseMaxAttempts,
+  getPhaseTimeoutMs,
+  getBaseBackoffMs,
+  getMaxBackoffMs,
+  type RetryPhase
+} from "@/app/api/chat/lib/retryConfig";
 
-export type RetryPhase =
-  | "queryGen"
-  | "sqa"
-  | "contentAnalysis"
-  | "consolidation"
-  | "finalSynthesis";
+// Re-export for backward compatibility
+export type { RetryPhase };
 
 export interface RetryConfig {
   phase: RetryPhase;

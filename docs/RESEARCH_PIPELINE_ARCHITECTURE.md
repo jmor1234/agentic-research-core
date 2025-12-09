@@ -1,0 +1,221 @@
+# Research Pipeline Architecture
+
+A primary agent receives a user question. It doesn't research — it **crafts briefings**. A specialist tool executes the research independently and returns findings.
+
+---
+
+## The Briefing Pattern
+
+The researcher tool is a **specialist with amnesia**. Each invocation starts from zero. No memory of previous calls.
+
+**Implication:** The primary agent must write objectives as if briefing someone who knows nothing about the conversation. Briefing quality = research quality.
+
+An objective contains:
+- `focusedObjective`: The core question (1-2 sentences)
+- `focusAreas`: Specific dimensions to explore
+- `keyEntities`: Critical terms/names that must appear in results
+- `timeContext`: Optional date bounds and recency requirements
+
+Multiple objectives can run in parallel. They share nothing.
+
+---
+
+## The 6-Phase Pipeline
+
+Each objective executes through six phases:
+
+```
+Query Generation (Opus)
+        ↓
+   Deep Search (Exa)
+        ↓
+   Assessment (Opus)
+        ↓
+  Selective Fetch
+        ↓
+  Extraction (Haiku)
+        ↓
+   Synthesis (Sonnet)
+```
+
+### Phase 1: Query Generation
+**Model:** claude-opus-4-5-20251101
+
+Transforms the research objective into search queries optimized for Exa's neural/semantic search.
+
+**Output:**
+- `mainQuery`: Primary semantic description of ideal documents
+- `additionalQueries`: Up to 5 complementary angles (max 6 total)
+- `includeText` / `excludeText`: Optional content filters
+
+### Phase 2: Deep Search
+**Service:** Exa API (`type: 'deep'`)
+
+Executes all queries. Returns 10 results with a **single response-level context string** containing query-aware summaries for all results.
+
+**Critical:** Context is NOT per-result. It's one combined string:
+```
+"Title: X\nURL: ...\nSummary: ...\n\nTitle: Y\nURL: ...\nSummary: ..."
+```
+
+This context string flows to Assessment and Synthesis unchanged.
+
+### Phase 3: Assessment
+**Model:** claude-opus-4-5-20251101
+
+Sees all search results + the context string. Makes two decisions per document:
+
+1. **Extract or Skip?**
+   - Extract: Fetch full text, run targeted extraction
+   - Skip: Use context-only (still included in synthesis)
+
+2. **If extracting, what's the objective?**
+   - Writes an `extractionObjective` — specific guidance for extraction
+
+**Key insight:** Skip ≠ exclude. Skipped documents contribute via the context string. Assessment optimizes depth vs breadth allocation.
+
+### Phase 4: Selective Fetch
+Retrieves full text only for documents marked `extract`. Optional crawl options (liveCrawl, subpages) for documentation sites.
+
+### Phase 5: Extraction
+**Model:** claude-haiku-4-5-20251001
+
+Parallel extraction with 50 max concurrency. Each extraction is **completely isolated**.
+
+**Critical:** The extraction agent sees ONLY:
+- The document's full text
+- The `extractionObjective` from Assessment
+
+It does NOT see:
+- The original research objective
+- Other documents
+- The context string
+- Assessment rationale
+
+The `extractionObjective` must be **self-contained**. This is the entire briefing.
+
+**Output per document:**
+- `findings[]`: Insights with quoted evidence and relevance scores
+- `summary`: Brief synthesis of the document's contribution
+
+### Phase 6: Synthesis
+**Model:** claude-sonnet-4-5-20250929
+
+Receives heterogeneous input:
+- **Extracted documents:** Full findings with evidence (depth)
+- **Context string:** Combined summaries for ALL results (breadth)
+
+Generates the final markdown report with inline citations `[Title](URL)`.
+
+---
+
+## Data Flow
+
+```
+                                    ┌─────────────────────────┐
+                                    │   Research Objective    │
+                                    └───────────┬─────────────┘
+                                                │
+                                                ▼
+                              ┌─────────────────────────────────┐
+                              │     Query Generation (Opus)     │
+                              └───────────────┬─────────────────┘
+                                              │
+                            mainQuery + additionalQueries
+                                              │
+                                              ▼
+                              ┌─────────────────────────────────┐
+                              │       Deep Search (Exa)         │
+                              └───────────────┬─────────────────┘
+                                              │
+                      results[] + context (single string)
+                                              │
+                         ┌────────────────────┴────────────────────┐
+                         │                                         │
+                         ▼                                         │
+          ┌─────────────────────────────────┐                      │
+          │       Assessment (Opus)         │                      │
+          │  sees: results + context        │                      │
+          └───────────────┬─────────────────┘                      │
+                          │                                        │
+         documentAssessments[] (extract/skip + objectives)         │
+                          │                                        │
+              ┌───────────┴───────────┐                            │
+              │                       │                            │
+        [extract docs]          [skip docs]                        │
+              │                       │                            │
+              ▼                       │                            │
+    ┌─────────────────┐               │                            │
+    │  Selective Fetch │               │                            │
+    └────────┬────────┘               │                            │
+             │                        │                            │
+      fullText per doc                │                            │
+             │                        │                            │
+             ▼                        │                            │
+    ┌─────────────────┐               │                            │
+    │ Extraction      │               │                            │
+    │ (Haiku x50)     │               │                            │
+    │                 │               │                            │
+    │ sees ONLY:      │               │                            │
+    │ - fullText      │               │                            │
+    │ - objective     │               │                            │
+    └────────┬────────┘               │                            │
+             │                        │                            │
+      findings[] per doc              │                            │
+             │                        │                            │
+             └───────────┬────────────┘                            │
+                         │                                         │
+                         ▼                                         │
+          ┌─────────────────────────────────┐                      │
+          │      Synthesis (Sonnet)         │◄─────────────────────┘
+          │  sees:                          │         context string
+          │  - extracted docs (findings)    │
+          │  - context string (all summaries)│
+          └───────────────┬─────────────────┘
+                          │
+                          ▼
+                   Final Markdown Report
+```
+
+---
+
+## Model Selection Rationale
+
+| Phase | Model | Why |
+|-------|-------|-----|
+| Query Generation | Opus | High-stakes: bad queries = bad research |
+| Assessment | Opus | Judgment call: extract/skip affects quality |
+| Extraction | Haiku | Parallelizable, cost-sensitive, 50 concurrent |
+| Synthesis | Sonnet | Balanced quality/speed for final output |
+
+**Cost structure:** Opus is expensive but used sparingly (2 calls). Haiku handles volume. Sonnet closes.
+
+---
+
+## Invariants
+
+Things that must always be true:
+
+1. **Context flows unchanged.** The Exa response-level context string passes to Assessment and Synthesis without parsing or transformation.
+
+2. **Extraction is isolated.** The Haiku agent sees only `fullText` + `extractionObjective`. Nothing else. If Assessment writes a bad objective, extraction fails.
+
+3. **Skip ≠ exclude.** All documents contribute to synthesis. Extracted docs provide depth (findings). Skipped docs provide breadth (via context string).
+
+4. **Objectives are complete briefings.** The researcher tool and each extraction call start from zero. All necessary context must be in the input.
+
+5. **Parallel execution is independent.** Multiple objectives share nothing. Multiple extractions share nothing. Failures don't cascade.
+
+---
+
+## Key Files
+
+| Purpose | File |
+|---------|------|
+| Pipeline orchestration | `researchOrchestratorTool/researchOrchestrator.ts` |
+| Query generation | `researchOrchestratorTool/queryGeneration/agent.ts` |
+| Document assessment | `researchOrchestratorTool/opusAssessment/agent.ts` |
+| Targeted extraction | `researchOrchestratorTool/sonnetExtraction/agent.ts` |
+| Final synthesis | `researchOrchestratorTool/finalSynthesis/agent.ts` |
+| Exa API client | `researchOrchestratorTool/exaSearch/exaClient.ts` |
+| Primary agent prompt | `app/api/chat/systemPrompt.ts` |

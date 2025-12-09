@@ -22,7 +22,6 @@ import { Button } from "@/components/ui/button";
 import { ChevronDown, ChevronUp, ArrowRight } from "lucide-react";
 import { saveThread, loadThread, createThread } from "@/lib/thread-store";
 import { ResearchProgress } from "@/components/research-progress";
-import { ExtractionProgress } from "@/components/extraction-progress";
 import type {
   ResearchState,
   ResearchSessionData,
@@ -89,8 +88,6 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
     searchProgress: null,
     lastError: null,
     currentToolStatus: null,
-    extractionSession: null,
-    extractionUrls: {},
     collections: {},
     sourcesByObjective: {},
   });
@@ -220,23 +217,6 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
             setToolStatusExiting(false);
           }, 1600);
           break;
-        case 'data-extraction-session':
-          setResearchState((prev) => ({
-            ...prev,
-            extractionSession: data as import('@/lib/streaming-types').ExtractionSessionData,
-          }));
-          break;
-        case 'data-extraction-url':
-          if (id) {
-            setResearchState((prev) => ({
-              ...prev,
-              extractionUrls: {
-                ...prev.extractionUrls,
-                [id]: data as import('@/lib/streaming-types').ExtractionUrlData,
-              },
-            }));
-          }
-          break;
         case 'data-research-collection': {
           if (!id) break;
           const payload = data as import('@/lib/streaming-types').ResearchCollectionData;
@@ -350,7 +330,6 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
       status === 'streaming' &&
       !researchState.currentToolStatus &&
       !researchState.session &&
-      !researchState.extractionSession &&
       !researchState.currentOperation &&
       !researchState.searchProgress
     );
@@ -373,7 +352,7 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
         setPlanningExiting(false);
       }, 400);
     }
-  }, [status, researchState.currentToolStatus, researchState.session, researchState.extractionSession, researchState.currentOperation, researchState.searchProgress, showPlanningIndicator]);
+  }, [status, researchState.currentToolStatus, researchState.session, researchState.currentOperation, researchState.searchProgress, showPlanningIndicator]);
 
   // Hydrate messages on mount/thread change from local store
   useEffect(() => {
@@ -534,8 +513,6 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
         searchProgress: null,
         lastError: null,
         currentToolStatus: null,
-        extractionSession: null,
-        extractionUrls: {},
         collections: {},
         sourcesByObjective: {},
       });
@@ -680,17 +657,9 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
                     />
                   )}
 
-                  {/* Research Progress for executeResearchPlanTool */}
+                  {/* Research Progress */}
                   {researchState.session && (
                     <ResearchProgress state={researchState} />
-                  )}
-
-                  {/* Extraction Progress for targetedExtractionTool */}
-                  {researchState.extractionSession && (
-                    <ExtractionProgress
-                      session={researchState.extractionSession}
-                      urls={researchState.extractionUrls}
-                    />
                   )}
                 </>
               )}
