@@ -34,14 +34,28 @@ const documentAssessmentSchema = z.object({
 });
 
 /**
+ * Schema for context sufficiency evaluation.
+ */
+const contextSufficiencySchema = z.object({
+  sufficient: z.boolean().describe(
+    'True only when context summaries comprehensively answer the objective without extraction.'
+  ),
+  rationale: z.string().describe(
+    'Brief explanation.'
+  ),
+});
+
+/**
  * Schema for the complete assessment output.
  */
 export const opusAssessmentOutputSchema = z.object({
+  contextSufficiency: contextSufficiencySchema,
+
   assessmentRationale: z.string().describe(
-    'Brief explanation of the assessment strategy and key decisions.'
+    'Brief explanation of the overall assessment strategy.'
   ),
 
   documentAssessments: z.array(documentAssessmentSchema).describe(
-    'Assessment decisions for each document in the search results.'
+    'Per-document decisions. Empty when contextSufficiency.sufficient is true.'
   ),
 });

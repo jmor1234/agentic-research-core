@@ -32,18 +32,16 @@ export const getOpusAssessmentPrompt = ({
     .join('\n\n');
 
   return `
-Assess the research landscape and determine extraction strategy.
+Assess the research landscape.
 
-You have context summaries for all discovered documents. Decide which warrant full extraction and what specific information to focus on.
+Determine: Do the document summaries below already answer the research objective, or do specific documents need full extraction?
 
-Consider:
-- Redundancy across sources (don't extract multiple documents covering the same ground)
-- Depth of coverage needed (authoritative sources may warrant extraction even if context seems sufficient)
-- Whether subpage exploration would add value (documentation sites, multi-part articles)
+If summaries suffice — no document assessments needed.
+If extraction needed — assess each document: extract (needs full text) or skip (summary sufficient for this one).
 
-For 'skip' documents: They are still included in synthesis with context-only. Skip means "don't fetch full text", not "exclude".
+For extractions: The extraction agent sees only the document and your extractionObjective. Write it self-contained. Its critical you are clear and specific and provide the full context needed to properly extract what matters most for the research objective.
 
-For 'extract' documents: The extractionObjective you write is the sole guidance for a separate extraction agent that only sees that objective and the document text. Write specific, self-contained objectives that can guide focused extraction without additional context.
+Note: 'skip' documents still contribute to synthesis via their summaries.
 
 ---
 

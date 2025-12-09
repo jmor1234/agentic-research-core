@@ -238,6 +238,88 @@ export async function orchestrateResearchExecution(
   // TraceLogger: full assessment output
   logger?.logToolInternalStep('ResearchOrchestrator', 'ASSESSMENT_OUTPUT', assessmentResult);
 
+  // ============================================================================
+  // Early Termination Check: Context Sufficient?
+  // ============================================================================
+  const shouldEarlyTerminate =
+    assessmentResult.contextSufficiency.sufficient ||
+    assessmentResult.documentAssessments.length === 0;
+
+  if (shouldEarlyTerminate) {
+    // Log early termination
+    console.log(`   ┌─ [Early Termination: Context Sufficient] ────────────────────`);
+    console.log(`   │ Rationale: ${assessmentResult.contextSufficiency.rationale}`);
+    console.log(`   └───────────────────────────────────────────────────────────────`);
+
+    logger?.logToolInternalStep('ResearchOrchestrator', 'EARLY_TERMINATION', {
+      reason: assessmentResult.contextSufficiency.sufficient ? 'context_sufficient' : 'no_documents_to_extract',
+      rationale: assessmentResult.contextSufficiency.rationale,
+    });
+
+    emitPhaseProgress('assessment', 'complete', 0.40, {
+      description: 'Context sufficient - skipping extraction',
+      earlyTermination: true,
+    } as Record<string, unknown>);
+    logger?.emitOperation('Context sufficient - skipping extraction', { phase: 'assessment' });
+
+    // Build synthesis documents from search results (context-only)
+    const synthesisDocuments: SynthesisDocument[] = searchResults.map((hit) => ({
+      url: hit.url,
+      title: hit.title ?? null,
+      // No extraction field - context-only
+    }));
+
+    // Jump directly to synthesis
+    logger?.startLogSection('synthesis_phase', executionIndex);
+    console.log(`\n🔄 [ResearchOrchestrator] Phase 6: Final Synthesis (early path)`);
+    emitPhaseProgress('synthesis', 'starting', 0.80);
+    logger?.emitOperation(`Synthesizing from context summaries...`, { phase: 'synthesis', objective: researchPlan.focusedObjective });
+
+    const finalReport: FinalSynthesisAgentOutput = await generateFinalReport({
+      documents: synthesisDocuments,
+      researchPlan: {
+        focusedObjective: researchPlan.focusedObjective,
+        focusAreas: researchPlan.focusAreas,
+        keyEntities: researchPlan.keyEntities,
+      },
+      currentDate,
+      searchContext,
+    });
+
+    // Console: synthesis output summary
+    console.log(`   ┌─ [Synthesis Output (context-only)] ────────────────────────────`);
+    console.log(`   │ Report length: ${finalReport.finalDocument.length} characters`);
+    console.log(`   │ Preview: ${finalReport.finalDocument.substring(0, 200).replace(/\n/g, ' ')}...`);
+    console.log(`   └───────────────────────────────────────────────────────────────`);
+
+    logger?.logToolInternalStep('ResearchOrchestrator', 'SYNTHESIS_OUTPUT_EARLY', {
+      reportLength: finalReport.finalDocument.length,
+      report: finalReport.finalDocument,
+      earlyTermination: true,
+    });
+
+    console.log(`🏁 [ResearchOrchestrator] Pipeline complete (early). ${searchResults.length} found → context sufficient → synthesized`);
+
+    emitPhaseProgress('synthesis', 'complete', 1.0);
+
+    // Emit final sources
+    const finalSources = synthesisDocuments.slice(0, 30).map((doc) => {
+      let domain = '';
+      try { domain = new URL(doc.url).hostname.replace(/^www\./, ''); } catch { /* ignore */ }
+      return { url: doc.url, title: doc.title ?? undefined, domain };
+    });
+    logger?.emitSources(objectiveId, { items: finalSources });
+    logger?.emitOperation(`Research complete (context-only): ${researchPlan.focusedObjective}`, { phase: 'synthesis' });
+
+    return {
+      researchPlan,
+      finalSynthesisReport: {
+        finalDocument: finalReport.finalDocument,
+      },
+    };
+  }
+
+  // Normal path: proceed with fetch and extraction
   emitPhaseProgress('assessment', 'complete', 0.45, {
     description: `${extractDocs.length} to extract, ${skipDocs.length} context-only`,
   });

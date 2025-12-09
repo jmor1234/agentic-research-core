@@ -30,9 +30,18 @@ export interface DocumentAssessment {
 }
 
 /**
+ * Context sufficiency evaluation.
+ */
+export interface ContextSufficiency {
+  sufficient: boolean;
+  rationale: string;
+}
+
+/**
  * Output from the Opus Assessment agent.
  */
 export interface OpusAssessmentOutput {
+  contextSufficiency: ContextSufficiency;
   assessmentRationale: string;
   documentAssessments: DocumentAssessment[];
 }
