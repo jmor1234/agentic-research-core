@@ -20,9 +20,9 @@ Multiple objectives can run in parallel. They share nothing.
 
 ---
 
-## The 6-Phase Pipeline
+## The Pipeline
 
-Each objective executes through six phases:
+Each objective executes through up to six phases, with potential early termination:
 
 ```
 Query Generation (Opus)
@@ -30,6 +30,9 @@ Query Generation (Opus)
    Deep Search (Exa)
         ↓
    Assessment (Opus)
+        │
+        ├─ context sufficient? ──→ Synthesis (Sonnet)  [early path]
+        │
         ↓
   Selective Fetch
         ↓
@@ -63,7 +66,14 @@ This context string flows to Assessment and Synthesis unchanged.
 ### Phase 3: Assessment
 **Model:** claude-opus-4-5-20251101
 
-Sees all search results + the context string. Makes two decisions per document:
+Sees all search results + the context string. Makes a key determination:
+
+**Context Sufficiency Check:** Do the summaries already answer the objective?
+
+- If `sufficient=true` → **Early termination**: Skip fetch/extraction, go directly to synthesis
+- If `sufficient=false` → Proceed with document-level assessment
+
+**Document-level decisions** (when extraction needed):
 
 1. **Extract or Skip?**
    - Extract: Fetch full text, run targeted extraction
@@ -136,45 +146,45 @@ Generates the final markdown report with inline citations `[Title](URL)`.
           ┌─────────────────────────────────┐                      │
           │       Assessment (Opus)         │                      │
           │  sees: results + context        │                      │
+          │  decides: context sufficient?   │                      │
           └───────────────┬─────────────────┘                      │
                           │                                        │
-         documentAssessments[] (extract/skip + objectives)         │
                           │                                        │
-              ┌───────────┴───────────┐                            │
-              │                       │                            │
-        [extract docs]          [skip docs]                        │
-              │                       │                            │
-              ▼                       │                            │
-    ┌─────────────────┐               │                            │
-    │  Selective Fetch │               │                            │
-    └────────┬────────┘               │                            │
-             │                        │                            │
-      fullText per doc                │                            │
-             │                        │                            │
-             ▼                        │                            │
-    ┌─────────────────┐               │                            │
-    │ Extraction      │               │                            │
-    │ (Haiku x50)     │               │                            │
-    │                 │               │                            │
-    │ sees ONLY:      │               │                            │
-    │ - fullText      │               │                            │
-    │ - objective     │               │                            │
-    └────────┬────────┘               │                            │
-             │                        │                            │
-      findings[] per doc              │                            │
-             │                        │                            │
-             └───────────┬────────────┘                            │
-                         │                                         │
-                         ▼                                         │
-          ┌─────────────────────────────────┐                      │
-          │      Synthesis (Sonnet)         │◄─────────────────────┘
-          │  sees:                          │         context string
-          │  - extracted docs (findings)    │
-          │  - context string (all summaries)│
-          └───────────────┬─────────────────┘
-                          │
-                          ▼
-                   Final Markdown Report
+           ┌──────────────┴──────────────┐                         │
+           │                             │                         │
+    [context sufficient]          [extraction needed]              │
+           │                             │                         │
+           │              ┌──────────────┴──────────────┐          │
+           │              │                             │          │
+           │        [extract docs]               [skip docs]       │
+           │              │                             │          │
+           │              ▼                             │          │
+           │    ┌─────────────────┐                     │          │
+           │    │  Selective Fetch │                     │          │
+           │    └────────┬────────┘                     │          │
+           │             │                              │          │
+           │      fullText per doc                      │          │
+           │             │                              │          │
+           │             ▼                              │          │
+           │    ┌─────────────────┐                     │          │
+           │    │ Extraction      │                     │          │
+           │    │ (Haiku x50)     │                     │          │
+           │    └────────┬────────┘                     │          │
+           │             │                              │          │
+           │      findings[] per doc                    │          │
+           │             │                              │          │
+           │             └──────────────┬───────────────┘          │
+           │                            │                          │
+           │                            ▼                          │
+           │         ┌─────────────────────────────────┐           │
+           └────────►│      Synthesis (Sonnet)         │◄──────────┘
+                     │  sees:                          │   context string
+                     │  - extracted docs (if any)      │
+                     │  - context string (all summaries)│
+                     └───────────────┬─────────────────┘
+                                     │
+                                     ▼
+                              Final Markdown Report
 ```
 
 ---
@@ -205,6 +215,8 @@ Things that must always be true:
 4. **Objectives are complete briefings.** The researcher tool and each extraction call start from zero. All necessary context must be in the input.
 
 5. **Parallel execution is independent.** Multiple objectives share nothing. Multiple extractions share nothing. Failures don't cascade.
+
+6. **Early termination is valid.** If Assessment determines context is sufficient (or returns no document assessments), the pipeline skips fetch/extraction and proceeds directly to synthesis with context-only input.
 
 ---
 

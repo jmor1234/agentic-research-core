@@ -89,12 +89,14 @@ app/api/chat/
     │
     ├── exa/                    # Standalone Exa search utility (if needed outside pipeline)
     │
-    └── researchOrchestratorTool/ # Core 6-phase pipeline for a single research objective
+    └── researchOrchestratorTool/ # Core pipeline for a single research objective
         │
-        ├── researchOrchestrator.ts  # Orchestrates end-to-end (NEW PIPELINE):
+        ├── researchOrchestrator.ts  # Orchestrates end-to-end:
         │                            #   1. Query Generation (Opus) → mainQuery + additionalQueries
         │                            #   2. Deep Search (Exa) → results + response-level context (combined summaries)
-        │                            #   3. Opus Assessment → extract vs skip decisions for all docs
+        │                            #   3. Opus Assessment → context sufficiency + extract/skip decisions
+        │                            #   **Early termination**: If context sufficient OR no extractions needed:
+        │                            #     → Skip phases 4-5, go directly to synthesis with context-only
         │                            #   4. Selective Fetch → full text only for 'extract' docs (with crawl options)
         │                            #   5. Haiku Extraction → parallel targeted extraction (50 max concurrency)
         │                            #   6. Final Synthesis (Sonnet) → heterogeneous input (extracted + context-only)
@@ -125,15 +127,16 @@ app/api/chat/
         │   ├── schema.ts           # mainQuery + additionalQueries[] (max 5) + includeText/excludeText filters
         │   └── types.ts
         │
-        ├── opusAssessment/         # Phase 3: Intelligent document triage (NEW)
+        ├── opusAssessment/         # Phase 3: Intelligent document triage
         │   ├── agent.ts            # Opus 4.5 → assesses entire search landscape at once
-        │   │                       # - Evaluates redundancy across sources
-        │   │                       # - Identifies high-value docs for extraction
+        │   │                       # - **Context sufficiency check**: Can summaries alone answer the objective?
+        │   │                       # - If sufficient → early termination (skip fetch/extraction)
+        │   │                       # - If not → evaluates redundancy, identifies high-value docs
         │   │                       # - Determines extraction objectives per doc
         │   │                       # - Configures crawl options for deep exploration
-        │   ├── prompt.ts           # Assessment policy: extract vs skip, crawl decisions
-        │   ├── schema.ts           # documentAssessments[]: action, extractionObjective, crawlOptions
-        │   └── types.ts            # OpusAssessmentInput/Output, DocumentAssessment
+        │   ├── prompt.ts           # Assessment policy: sufficiency check, extract vs skip
+        │   ├── schema.ts           # contextSufficiency + documentAssessments[]
+        │   └── types.ts            # OpusAssessmentInput/Output, ContextSufficiency, DocumentAssessment
         │
         ├── sonnetExtraction/       # Phase 5: Targeted information extraction (uses Haiku)
         │   ├── agent.ts            # Haiku → extracts based on Opus-provided objectives
@@ -190,10 +193,11 @@ app/api/export-pdf/             # PDF Export API Endpoint
 4) Primary agent "briefs the researcher" with focused objectives; tools access logger and threadId from context
 5) **Tools emit real-time progress via logger's stream writer → data parts stream to frontend**
 6) researcher tool runs objectives in parallel → researchOrchestrator per objective
-7) **New 6-phase pipeline per objective:**
+7) **Pipeline per objective:**
    - Phase 1: Query Generation (Opus) → semantic queries for Deep Search
    - Phase 2: Deep Search (Exa) → results + response-level context (combined summaries)
-   - Phase 3: Opus Assessment → intelligent extract/skip decisions
+   - Phase 3: Opus Assessment → context sufficiency check + extract/skip decisions
+   - **Early termination**: If context sufficient → skip to Phase 6
    - Phase 4: Selective Fetch → full text for 'extract' docs only (with crawl options)
    - Phase 5: Haiku Extraction → parallel targeted extraction (50 max concurrency)
    - Phase 6: Final Synthesis (Sonnet) → heterogeneous input (extracted + context-only)
