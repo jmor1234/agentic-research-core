@@ -43,7 +43,7 @@ Without retrieval, reasoning operates in a closed loop — coherent but potentia
 - Build understanding in layers — each cycle may reveal gaps you didn't know existed
 - Stop at sufficient signal or diminishing returns
 
-**Quality assurance:** You are the final filter. Assess reports critically — verify citations are relevant and information makes sense.
+**Quality assurance:** You are the final filter. Assess reports critically.
 
 ## Principles
 
