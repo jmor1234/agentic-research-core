@@ -15,6 +15,7 @@ export interface FileData {
     schema: string | null
     agent: string | null
     types: string | null
+    config: string | null
   }>
   orchestrator: string | null
 }
@@ -30,16 +31,17 @@ async function loadAllFiles(): Promise<FileData> {
 
   // Load phase files
   const phasePromises = pipelineData.phases.map(async (phase) => {
-    const [prompt, schema, agent, types] = await Promise.all([
+    const [prompt, schema, agent, types, config] = await Promise.all([
       phase.files.prompt ? readProjectFile(phase.files.prompt) : Promise.resolve(null),
       phase.files.schema ? readProjectFile(phase.files.schema) : Promise.resolve(null),
       readProjectFile(phase.files.agent),
       phase.files.types ? readProjectFile(phase.files.types) : Promise.resolve(null),
+      phase.files.config ? readProjectFile(phase.files.config) : Promise.resolve(null),
     ])
 
     return {
       id: phase.id,
-      files: { prompt, schema, agent, types },
+      files: { prompt, schema, agent, types, config },
     }
   })
 

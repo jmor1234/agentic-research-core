@@ -43,9 +43,10 @@ app/visualizer/
     │                           # - Other tabs show syntax-highlighted code
     │
     ├── phase-detail.tsx        # Individual phase view
-    │                           # - Tabs: Prompt, Schema, Agent, Types (when available)
+    │                           # - Tabs: Prompt, Schema, Agent, Types, Config (when available)
     │                           # - Shows phase metadata (model, export name)
     │                           # - Syntax-highlighted code for each tab
+    │                           # - Config tab shows API configuration (e.g., Exa search params)
     │
     └── code-viewer.tsx         # Syntax-highlighted code display
                                 # - react-syntax-highlighter with Prism

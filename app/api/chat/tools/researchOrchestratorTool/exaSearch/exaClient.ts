@@ -1,6 +1,7 @@
 import Exa from 'exa-js';
 import { getLogger } from '@/app/api/chat/lib/traceLogger';
 import type { ExaDeepSearchConfig, ExaDeepSearchHit, ExaDeepSearchResponse } from './types';
+import { EXA_DEEP_SEARCH_OPTIONS, EXA_RATE_LIMIT } from './config';
 
 // --- Start of Rate Limiter Implementation ---
 
@@ -53,9 +54,9 @@ class RateLimiter {
   }
 }
 
-// 12.5 requests per second -> 80ms interval (17% safety cushion below Exa's 15 QPS limit)
-// This is shared across all Exa API calls (search + getContents)
-const exaRateLimiter = new RateLimiter(80);
+// Shared across all Exa API calls (search + getContents)
+// See config.ts for rate limit configuration
+const exaRateLimiter = new RateLimiter(EXA_RATE_LIMIT.intervalMs);
 
 // --- End of Rate Limiter Implementation ---
 
@@ -204,11 +205,9 @@ export async function searchDeep(
   const toolName = 'ExaDeepSearchClient';
 
   // Build Exa SDK options for deep search
+  // Base options from config.ts; dynamic filters added below
   const sdkOptions: Record<string, unknown> = {
-    type: 'deep',
-    numResults: 10,
-    context: true,          // Query-aware extractive summaries
-    text: false,            // Don't fetch full text yet (selective fetch later)
+    ...EXA_DEEP_SEARCH_OPTIONS,
   };
 
   // Add additional queries (max 5 per Exa limit)

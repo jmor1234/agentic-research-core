@@ -115,6 +115,11 @@ Receives heterogeneous input:
 - **Extracted documents:** Full findings with evidence (depth)
 - **Context string:** Combined summaries for ALL results (breadth)
 
+**Prompt adapts to input shape:**
+
+- **Context-only (early termination):** Framing explains that assessment determined summaries are sufficient. No mention of "two types" — the model works with what it has.
+- **Full extraction:** Framing describes two source types and instructs to prioritize extracted findings as primary evidence.
+
 Generates the final markdown report with inline citations `[Title](URL)`.
 
 ---
@@ -229,5 +234,7 @@ Things that must always be true:
 | Document assessment | `researchOrchestratorTool/opusAssessment/agent.ts` |
 | Targeted extraction | `researchOrchestratorTool/sonnetExtraction/agent.ts` |
 | Final synthesis | `researchOrchestratorTool/finalSynthesis/agent.ts` |
+| Synthesis prompt | `researchOrchestratorTool/finalSynthesis/prompt.ts` |
 | Exa API client | `researchOrchestratorTool/exaSearch/exaClient.ts` |
+| Exa search config | `researchOrchestratorTool/exaSearch/config.ts` |
 | Primary agent prompt | `app/api/chat/systemPrompt.ts` |

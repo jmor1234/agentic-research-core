@@ -113,9 +113,10 @@ app/api/chat/
         │   ├── exaClient.ts        # Exa SDK wrappers:
         │   │                       # - searchDeep(): Deep Search with dynamic results + context summaries
         │   │                       # - fetchFullTextContentsWithOptions(): full text with crawl options (liveCrawl, subpages)
-        │   │                       # - 80ms rate limiter (~12.5 QPS)
+        │   ├── config.ts           # Exa search configuration (visible in visualizer):
+        │   │                       # - EXA_DEEP_SEARCH_OPTIONS: type='deep', numResults=10, context=true, text=false
+        │   │                       # - EXA_RATE_LIMIT: 80ms interval (~12.5 QPS)
         │   ├── types.ts            # ExaDeepSearchConfig, ExaDeepSearchHit, ExaDeepSearchResponse
-        │   │                       # - Deep Search: type='deep', numResults=10, context=true (response-level)
         │   └── constants.ts        # defaultExaSearchOptions, concurrency constants
         │
         ├── researchStrategy/

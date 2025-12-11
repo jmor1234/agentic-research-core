@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { PipelinePhase, modelColors } from '../lib/pipeline-data'
 import { CodeViewer } from './code-viewer'
-import { FileCode, FileType, Braces, Code2 } from 'lucide-react'
+import { FileCode, FileType, Braces, Code2, Settings } from 'lucide-react'
 
 interface PhaseDetailProps {
   phase: PipelinePhase
@@ -13,10 +13,11 @@ interface PhaseDetailProps {
     schema?: string | null
     agent?: string | null
     types?: string | null
+    config?: string | null
   }
 }
 
-type TabId = 'prompt' | 'schema' | 'agent' | 'types'
+type TabId = 'prompt' | 'schema' | 'agent' | 'types' | 'config'
 
 interface Tab {
   id: TabId
@@ -67,6 +68,15 @@ export function PhaseDetail({ phase, files }: PhaseDetailProps) {
     })
   }
 
+  if (files.config && phase.files.config) {
+    tabs.push({
+      id: 'config',
+      label: 'Config',
+      icon: <Settings className="h-4 w-4" />,
+      file: phase.files.config,
+    })
+  }
+
   const [activeTab, setActiveTab] = useState<TabId>(tabs[0]?.id || 'agent')
 
   const getActiveContent = () => {
@@ -79,6 +89,8 @@ export function PhaseDetail({ phase, files }: PhaseDetailProps) {
         return files.agent
       case 'types':
         return files.types
+      case 'config':
+        return files.config
       default:
         return null
     }

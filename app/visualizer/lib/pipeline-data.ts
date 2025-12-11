@@ -21,6 +21,8 @@ export interface PipelinePhase {
     agent: string
     agentExport: string
     types?: string
+    config?: string
+    configExport?: string
   }
 }
 
@@ -102,6 +104,8 @@ export const pipelineData: PipelineData = {
         agent: `${ORCHESTRATOR_BASE}/exaSearch/exaClient.ts`,
         agentExport: 'searchDeep',
         types: `${ORCHESTRATOR_BASE}/exaSearch/types.ts`,
+        config: `${ORCHESTRATOR_BASE}/exaSearch/config.ts`,
+        configExport: 'EXA_DEEP_SEARCH_OPTIONS',
       },
     },
     {
