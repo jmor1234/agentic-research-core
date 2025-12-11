@@ -11,11 +11,11 @@ const documentAssessmentSchema = z.object({
   url: z.string().describe('The URL being assessed.'),
 
   action: z.enum(['extract', 'skip']).describe(
-    "'extract' for full text analysis. 'skip' to rely on summary (still included in synthesis)."
+    "'extract' for full document depth. 'skip' for summary-level breadth."
   ),
 
   extractionObjective: z.string().optional().describe(
-    'Self-contained extraction focus. The extraction agent sees only this and the document — include all necessary context.'
+    'Self-contained focus for extraction. This is the only guidance available — include all necessary context.'
   ),
 
   crawlOptions: z.object({

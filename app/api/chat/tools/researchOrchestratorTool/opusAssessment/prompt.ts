@@ -38,7 +38,7 @@ Mission: Determine if document summaries already answer the research objective, 
 
 Extract when summaries lack the depth needed. Skip when summaries already suffice.
 
-Critical context: The extraction agent sees only the document and your extractionObjective — no other context. Write extraction objectives that are fully self-contained.
+Critical: For extracted documents, your extractionObjective is the only guidance available when analyzing the full text — no other context. Write extraction objectives that are fully self-contained.
 
 ---
 
