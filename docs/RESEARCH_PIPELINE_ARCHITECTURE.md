@@ -11,7 +11,7 @@ The researcher tool is a **specialist with amnesia**. Each invocation starts fro
 **Implication:** The primary agent must write objectives as if briefing someone who knows nothing about the conversation. Briefing quality = research quality.
 
 An objective contains:
-- `focusedObjective`: The core question (1-2 sentences)
+- `focusedObjective`: What to understand/investigate, with context (the researcher has no background)
 - `focusAreas`: Specific dimensions to explore
 - `keyEntities`: Critical terms/names that must appear in results
 - `timeContext`: Optional date bounds and recency requirements
@@ -117,7 +117,7 @@ Receives heterogeneous input:
 
 **Prompt adapts to input shape:**
 
-- **Context-only (early termination):** Framing explains that assessment determined summaries are sufficient. No mention of "two types" — the model works with what it has.
+- **Context-only (early termination):** Framing explains summaries are sufficient — no deeper extraction was needed.
 - **Full extraction:** Framing describes two source types and instructs to prioritize extracted findings as primary evidence.
 
 Generates the final markdown report with inline citations `[Title](URL)`.
@@ -222,6 +222,38 @@ Things that must always be true:
 5. **Parallel execution is independent.** Multiple objectives share nothing. Multiple extractions share nothing. Failures don't cascade.
 
 6. **Early termination is valid.** If Assessment determines context is sufficient (or returns no document assessments), the pipeline skips fetch/extraction and proceeds directly to synthesis with context-only input.
+
+---
+
+## Agent Prompt Design Principles
+
+Each agent in the pipeline is **isolated** — it has no knowledge of the broader system. Prompts must be designed accordingly.
+
+**1. Prompt vs Schema separation:**
+- **Prompt** = intent + contextual nuances needed to understand the mission
+- **Schema** = output specifics (structure, field semantics)
+
+They work in cohesion, not overlap. Don't repeat schema details in the prompt.
+
+**2. No pipeline references:**
+
+Agents don't know about other pipeline stages. Don't reference components they can't understand.
+
+| Instead of | Say |
+|------------|-----|
+| "The extraction agent sees only X" | "X is the only guidance available" |
+| "Still included in synthesis" | "Summary still contributes" or just describe depth vs breadth |
+| "Assessment phase determined..." | "These summaries are sufficient" |
+
+Describe **constraints and consequences**, not mechanisms.
+
+**3. The amnesia pattern applies everywhere:**
+
+Not just the researcher tool — every agent starts from zero. The `extractionObjective` must be self-contained. The synthesis prompt must include all context. Nothing is implicit.
+
+**4. Concise over verbose:**
+
+The agent is intelligent. Provide clear intent and critical context. Don't micromanage or over-explain. Say it once, clearly.
 
 ---
 
