@@ -55,7 +55,7 @@ const objectiveSchema = z.object({
  */
 export const researcher = tool({
   description:
-    "A specialist research agent. Provide focused objectives — the researcher will discover, assess, extract, and synthesize relevant information. Multiple objectives execute in parallel.",
+    "A specialist research agent. Provide focused objectives — the researcher will discover, assess, extract, and synthesize relevant information.",
   inputSchema: z.object({
     objectives: z.array(objectiveSchema).min(1).describe(
       "Research objectives to investigate. Each is a complete briefing — include all relevant context."
