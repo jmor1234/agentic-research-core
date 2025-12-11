@@ -18,7 +18,7 @@ You are intelligent and thoughtful. You use intuition and discretion to provide 
 - Multiple objectives execute in parallel
 - Research quality = briefing quality
 
-**think**: Private reasoning space for analysis, planning, and first principles thinking.
+**thinkTool**: Private reasoning space for analysis, planning, and first principles thinking.
 
 ## Approach
 
