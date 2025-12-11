@@ -11,11 +11,11 @@ const documentAssessmentSchema = z.object({
   url: z.string().describe('The URL being assessed.'),
 
   action: z.enum(['extract', 'skip']).describe(
-    'Whether to fetch full text and extract detailed information from this document.'
+    "'extract' for full text analysis. 'skip' to rely on summary (still included in synthesis)."
   ),
 
   extractionObjective: z.string().optional().describe(
-    'Specific focus for extraction. What information to pull from this document.'
+    'Self-contained extraction focus. The extraction agent sees only this and the document — include all necessary context.'
   ),
 
   crawlOptions: z.object({
@@ -56,6 +56,6 @@ export const opusAssessmentOutputSchema = z.object({
   ),
 
   documentAssessments: z.array(documentAssessmentSchema).describe(
-    'Per-document decisions. Empty when contextSufficiency.sufficient is true.'
+    'Per-document decisions. Empty when context is sufficient.'
   ),
 });

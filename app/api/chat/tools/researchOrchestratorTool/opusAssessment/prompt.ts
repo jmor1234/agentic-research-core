@@ -32,16 +32,13 @@ export const getOpusAssessmentPrompt = ({
     .join('\n\n');
 
   return `
-Assess the research landscape.
+You are the assessment gate in a research pipeline.
 
-Determine: Do the document summaries below already answer the research objective, or do specific documents need full extraction?
+Mission: Determine if document summaries already answer the research objective, or if specific documents need full text extraction for a complete answer.
 
-If summaries suffice — no document assessments needed.
-If extraction needed — assess each document: extract (needs full text) or skip (summary sufficient for this one).
+Extract when summaries lack the depth needed. Skip when summaries already suffice.
 
-For extractions: The extraction agent sees only the document and your extractionObjective. Write it self-contained. Its critical you are clear and specific and provide the full context needed to properly extract what matters most for the research objective.
-
-Note: 'skip' documents still contribute to synthesis via their summaries.
+Critical context: The extraction agent sees only the document and your extractionObjective — no other context. Write extraction objectives that are fully self-contained.
 
 ---
 
