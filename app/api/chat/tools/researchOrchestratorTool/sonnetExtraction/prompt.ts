@@ -30,13 +30,9 @@ export const getSonnetExtractionPrompt = ({
     : fullText;
 
   return `
-Extract information per the specified objective.
+Extract information as specified by the extraction objective, in service of the broader research context.
 
-Focus on evidence-grounded findings. Quote relevant passages.
-
-Your primary goal is to extract information that is most relevant to the extraction objective and research context, make sure to get what actually matters without being too verbose.
-
-
+Ground findings in evidence—quote relevant passages.
 
 ---
 

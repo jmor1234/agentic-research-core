@@ -57,7 +57,7 @@ Guidelines:
     return `
 Synthesize research findings into a coherent response.
 
-You have document summaries generated during search. The assessment phase determined these summaries contain sufficient information to answer the research objective without requiring deeper document extraction.
+You have document summaries from search. These summaries contain sufficient information to answer the research objective—no deeper extraction was needed.
 
 ---
 
@@ -84,8 +84,8 @@ ${extractedDocs.map((doc, idx) => formatExtractedDocument(doc, idx)).join('\n')}
 Synthesize research findings into a coherent response.
 
 You have two types of source material:
-- **Extracted documents**: Deep findings with evidence — high-signal sources that underwent targeted extraction.
-- **Document summaries**: Query-aware summaries for all discovered documents — landscape awareness.
+- **Extracted documents**: Deep findings with evidence from high-signal sources.
+- **Document summaries**: Query-aware summaries for all discovered documents.
 
 Prioritize extracted findings as primary evidence. Reference document summaries for broader perspective.
 

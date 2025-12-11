@@ -19,7 +19,7 @@ const TOOL_NAME = "researcher" as const;
  */
 const objectiveSchema = z.object({
   focusedObjective: z.string().describe(
-    "What the researcher needs to understand and investigate. The core question or topic."
+    "What the researcher needs to understand and investigate. Include context — the researcher starts with no background."
   ),
 
   focusAreas: z.array(z.string()).describe(
