@@ -43,7 +43,7 @@ Focus Areas: ${input.focusAreas.length} areas defined
     const { object: result, usage } = await withRetry(
       (signal) =>
         generateObject({
-          model: anthropic('claude-opus-4-5-20251101'),
+          model: anthropic('claude-sonnet-4-5-20250929'),
           schema: queryGenerationOutputSchema,
           prompt: getQueryGenerationPrompt(inputWithDefaults),
           abortSignal: signal,

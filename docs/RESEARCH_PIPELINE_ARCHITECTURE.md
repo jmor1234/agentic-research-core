@@ -25,11 +25,11 @@ Multiple objectives can run in parallel. They share nothing.
 Each objective executes through up to six phases, with potential early termination:
 
 ```
-Query Generation (Opus)
+Query Generation (Sonnet)
         ↓
    Deep Search (Exa)
         ↓
-   Assessment (Opus)
+   Assessment (Sonnet)
         │
         ├─ context sufficient? ──→ Synthesis (Sonnet)  [early path]
         │
@@ -42,7 +42,7 @@ Query Generation (Opus)
 ```
 
 ### Phase 1: Query Generation
-**Model:** claude-opus-4-5-20251101
+**Model:** claude-sonnet-4-5-20250929
 
 Transforms the research objective into search queries optimized for Exa's neural/semantic search.
 
@@ -64,7 +64,7 @@ Executes all queries. Returns 10 results with a **single response-level context 
 This context string flows to Assessment and Synthesis unchanged.
 
 ### Phase 3: Assessment
-**Model:** claude-opus-4-5-20251101
+**Model:** claude-sonnet-4-5-20250929
 
 Sees all search results + the context string. Makes a key determination:
 
@@ -133,7 +133,7 @@ Generates the final markdown report with inline citations `[Title](URL)`.
                                                 │
                                                 ▼
                               ┌─────────────────────────────────┐
-                              │     Query Generation (Opus)     │
+                              │    Query Generation (Sonnet)    │
                               └───────────────┬─────────────────┘
                                               │
                             mainQuery + additionalQueries
@@ -149,7 +149,7 @@ Generates the final markdown report with inline citations `[Title](URL)`.
                          │                                         │
                          ▼                                         │
           ┌─────────────────────────────────┐                      │
-          │       Assessment (Opus)         │                      │
+          │      Assessment (Sonnet)        │                      │
           │  sees: results + context        │                      │
           │  decides: context sufficient?   │                      │
           └───────────────┬─────────────────┘                      │
@@ -198,12 +198,12 @@ Generates the final markdown report with inline citations `[Title](URL)`.
 
 | Phase | Model | Why |
 |-------|-------|-----|
-| Query Generation | Opus | High-stakes: bad queries = bad research |
-| Assessment | Opus | Judgment call: extract/skip affects quality |
+| Query Generation | Sonnet | Balanced quality/cost for query formulation |
+| Assessment | Sonnet | Judgment call with good cost efficiency |
 | Extraction | Haiku | Parallelizable, cost-sensitive, 50 concurrent |
 | Synthesis | Sonnet | Balanced quality/speed for final output |
 
-**Cost structure:** Opus is expensive but used sparingly (2 calls). Haiku handles volume. Sonnet closes.
+**Cost structure:** Sonnet handles decision points (3 calls). Haiku handles volume.
 
 ---
 
