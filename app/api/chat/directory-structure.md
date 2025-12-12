@@ -94,7 +94,7 @@ app/api/chat/
         ├── researchOrchestrator.ts  # Orchestrates end-to-end:
         │                            #   1. Query Generation (Sonnet) → mainQuery + additionalQueries
         │                            #   2. Deep Search (Exa) → results + response-level context (combined summaries)
-        │                            #   3. Sonnet Assessment → context sufficiency + extract/skip decisions
+        │                            #   3. Opus Assessment → context sufficiency + extract/skip decisions
         │                            #   **Early termination**: If context sufficient OR no extractions needed:
         │                            #     → Skip phases 4-5, go directly to synthesis with context-only
         │                            #   4. Selective Fetch → full text only for 'extract' docs (with crawl options)
@@ -129,7 +129,7 @@ app/api/chat/
         │   └── types.ts
         │
         ├── opusAssessment/         # Phase 3: Intelligent document triage
-        │   ├── agent.ts            # Sonnet → assesses entire search landscape at once
+        │   ├── agent.ts            # Opus 4.5 → assesses entire search landscape at once
         │   │                       # - **Context sufficiency check**: Can summaries alone answer the objective?
         │   │                       # - If sufficient → early termination (skip fetch/extraction)
         │   │                       # - If not → evaluates redundancy, identifies high-value docs
@@ -197,7 +197,7 @@ app/api/export-pdf/             # PDF Export API Endpoint
 7) **Pipeline per objective:**
    - Phase 1: Query Generation (Sonnet) → semantic queries for Deep Search
    - Phase 2: Deep Search (Exa) → results + response-level context (combined summaries)
-   - Phase 3: Sonnet Assessment → context sufficiency check + extract/skip decisions
+   - Phase 3: Opus Assessment → context sufficiency check + extract/skip decisions
    - **Early termination**: If context sufficient → skip to Phase 6
    - Phase 4: Selective Fetch → full text for 'extract' docs only (with crawl options)
    - Phase 5: Haiku Extraction → parallel targeted extraction (50 max concurrency)
@@ -209,7 +209,7 @@ app/api/export-pdf/             # PDF Export API Endpoint
 
 Models by phase:
 - **Query Generation**: claude-sonnet-4-5-20250929
-- **Sonnet Assessment**: claude-sonnet-4-5-20250929
+- **Opus Assessment**: claude-opus-4-5-20251101
 - **Haiku Extraction**: claude-haiku-4-5-20251001
 - **Final Synthesis**: claude-sonnet-4-5-20250929
 
@@ -219,7 +219,7 @@ Notes:
 - Three-tier Anthropic prompt caching delivers 60-80% cost reduction and 2-3x speed improvement with cache hit rates.
 - Cache performance tracked in real-time: efficiency percentages, USD cost calculations, session-level accumulation.
 - System prompt split ensures maximum cache reuse: stable instructions cached across sessions, only dynamic context marked fresh.
-- Exa crawl options (liveCrawl, subpages, subpageTargets) now integrated into main pipeline via Sonnet Assessment decisions.
+- Exa crawl options (liveCrawl, subpages, subpageTargets) now integrated into main pipeline via Opus Assessment decisions.
 - Graceful degradation throughout: partial fetch/extraction failures don't block synthesis.
 - Skip ≠ exclude: skipped docs still contribute context summaries to synthesis (breadth), while extracted docs provide depth.
 - Rate limiting for Exa is ~12.5 QPS (80 ms queue); Haiku extraction batched at 50 max concurrency.

@@ -43,7 +43,7 @@ Documents to assess: ${input.searchResults.length}
     const { object: result, usage } = await withRetry(
       (signal) =>
         generateObject({
-          model: anthropic('claude-sonnet-4-5-20250929'),
+          model: anthropic('claude-opus-4-5-20251101'),
           schema: opusAssessmentOutputSchema,
           prompt: getOpusAssessmentPrompt(input),
           abortSignal: signal,

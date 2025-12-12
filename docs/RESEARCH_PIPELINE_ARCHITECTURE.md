@@ -29,7 +29,7 @@ Query Generation (Sonnet)
         ↓
    Deep Search (Exa)
         ↓
-   Assessment (Sonnet)
+   Assessment (Opus)
         │
         ├─ context sufficient? ──→ Synthesis (Sonnet)  [early path]
         │
@@ -64,7 +64,7 @@ Executes all queries. Returns 10 results with a **single response-level context 
 This context string flows to Assessment and Synthesis unchanged.
 
 ### Phase 3: Assessment
-**Model:** claude-sonnet-4-5-20250929
+**Model:** claude-opus-4-5-20251101
 
 Sees all search results + the context string. Makes a key determination:
 
@@ -149,7 +149,7 @@ Generates the final markdown report with inline citations `[Title](URL)`.
                          │                                         │
                          ▼                                         │
           ┌─────────────────────────────────┐                      │
-          │      Assessment (Sonnet)        │                      │
+          │       Assessment (Opus)         │                      │
           │  sees: results + context        │                      │
           │  decides: context sufficient?   │                      │
           └───────────────┬─────────────────┘                      │
@@ -199,11 +199,11 @@ Generates the final markdown report with inline citations `[Title](URL)`.
 | Phase | Model | Why |
 |-------|-------|-----|
 | Query Generation | Sonnet | Balanced quality/cost for query formulation |
-| Assessment | Sonnet | Judgment call with good cost efficiency |
+| Assessment | Opus | Critical judgment: extract/skip affects downstream quality |
 | Extraction | Haiku | Parallelizable, cost-sensitive, 50 concurrent |
 | Synthesis | Sonnet | Balanced quality/speed for final output |
 
-**Cost structure:** Sonnet handles decision points (3 calls). Haiku handles volume.
+**Cost structure:** Opus used once for critical assessment. Sonnet handles query gen + synthesis. Haiku handles volume.
 
 ---
 
