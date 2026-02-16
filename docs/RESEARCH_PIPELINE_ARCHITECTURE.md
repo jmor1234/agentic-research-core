@@ -31,14 +31,14 @@ Query Generation (Sonnet)
         ↓
    Assessment (Opus)
         │
-        ├─ context sufficient? ──→ Synthesis (Sonnet)  [early path]
+        ├─ context sufficient? ──→ Synthesis (Opus)  [early path]
         │
         ↓
   Selective Fetch
         ↓
-  Extraction (Haiku)
+  Extraction (Gemini Flash)
         ↓
-   Synthesis (Sonnet)
+   Synthesis (Opus)
 ```
 
 ### Phase 1: Query Generation
@@ -64,7 +64,7 @@ Executes all queries. Returns 10 results with a **single response-level context 
 This context string flows to Assessment and Synthesis unchanged.
 
 ### Phase 3: Assessment
-**Model:** claude-opus-4-5-20251101
+**Model:** claude-opus-4-6
 
 Sees all search results + the context string. Makes a key determination:
 
@@ -88,7 +88,7 @@ Sees all search results + the context string. Makes a key determination:
 Retrieves full text only for documents marked `extract`. Optional crawl options (liveCrawl, subpages) for documentation sites.
 
 ### Phase 5: Extraction
-**Model:** claude-haiku-4-5-20251001
+**Model:** gemini-3-flash-preview
 
 Parallel extraction with 50 max concurrency. Each extraction is **completely isolated**.
 
@@ -109,7 +109,7 @@ The `extractionObjective` must be **self-contained**. This is the entire briefin
 - `summary`: Brief synthesis of the document's contribution
 
 ### Phase 6: Synthesis
-**Model:** claude-sonnet-4-5-20250929
+**Model:** claude-opus-4-6
 
 Receives heterogeneous input:
 - **Extracted documents:** Full findings with evidence (depth)
@@ -173,7 +173,7 @@ Generates the final markdown report with inline citations `[Title](URL)`.
            │             ▼                              │          │
            │    ┌─────────────────┐                     │          │
            │    │ Extraction      │                     │          │
-           │    │ (Haiku x50)     │                     │          │
+           │    │ (Gemini x50)     │                     │          │
            │    └────────┬────────┘                     │          │
            │             │                              │          │
            │      findings[] per doc                    │          │
@@ -182,7 +182,7 @@ Generates the final markdown report with inline citations `[Title](URL)`.
            │                            │                          │
            │                            ▼                          │
            │         ┌─────────────────────────────────┐           │
-           └────────►│      Synthesis (Sonnet)         │◄──────────┘
+           └────────►│      Synthesis (Opus)           │◄──────────┘
                      │  sees:                          │   context string
                      │  - extracted docs (if any)      │
                      │  - context string (all summaries)│
@@ -199,11 +199,11 @@ Generates the final markdown report with inline citations `[Title](URL)`.
 | Phase | Model | Why |
 |-------|-------|-----|
 | Query Generation | Sonnet | Balanced quality/cost for query formulation |
-| Assessment | Opus | Critical judgment: extract/skip affects downstream quality |
-| Extraction | Haiku | Parallelizable, cost-sensitive, 50 concurrent |
-| Synthesis | Sonnet | Balanced quality/speed for final output |
+| Assessment | Opus 4.6 | Critical judgment: extract/skip affects downstream quality |
+| Extraction | Gemini Flash | Parallelizable, cost-sensitive, 50 concurrent |
+| Synthesis | Opus 4.6 | Maximum quality for final output |
 
-**Cost structure:** Opus used once for critical assessment. Sonnet handles query gen + synthesis. Haiku handles volume.
+**Cost structure:** Opus handles assessment + synthesis. Sonnet handles query gen. Gemini Flash handles extraction volume.
 
 ---
 

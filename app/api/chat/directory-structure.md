@@ -98,8 +98,8 @@ app/api/chat/
         │                            #   **Early termination**: If context sufficient OR no extractions needed:
         │                            #     → Skip phases 4-5, go directly to synthesis with context-only
         │                            #   4. Selective Fetch → full text only for 'extract' docs (with crawl options)
-        │                            #   5. Haiku Extraction → parallel targeted extraction (50 max concurrency)
-        │                            #   6. Final Synthesis (Sonnet) → heterogeneous input (extracted + context-only)
+        │                            #   5. Gemini Flash Extraction → parallel targeted extraction (50 max concurrency)
+        │                            #   6. Final Synthesis (Opus) → heterogeneous input (extracted + context-only)
         │                            # - **Emits phase progress updates at boundaries**
         │                            # - Emits sample domains/URLs + search summary counts for UI
         │                            # - Streams large sets via emitCollectionUpdate
@@ -128,7 +128,7 @@ app/api/chat/
         │   └── types.ts
         │
         ├── opusAssessment/         # Phase 3: Intelligent document triage
-        │   ├── agent.ts            # Opus 4.5 → assesses entire search landscape at once
+        │   ├── agent.ts            # Opus 4.6 → assesses entire search landscape at once
         │   │                       # - **Context sufficiency check**: Can summaries alone answer the objective?
         │   │                       # - If sufficient → early termination (skip fetch/extraction)
         │   │                       # - If not → evaluates redundancy, identifies high-value docs
@@ -138,8 +138,8 @@ app/api/chat/
         │   ├── schema.ts           # contextSufficiency + documentAssessments[]
         │   └── types.ts            # OpusAssessmentInput/Output, ContextSufficiency, DocumentAssessment
         │
-        ├── sonnetExtraction/       # Phase 5: Targeted information extraction (uses Haiku)
-        │   ├── agent.ts            # Haiku → extracts based on assessment-provided objectives
+        ├── sonnetExtraction/       # Phase 5: Targeted information extraction (uses Gemini Flash)
+        │   ├── agent.ts            # Gemini Flash → extracts based on assessment-provided objectives
         │   │                       # - Evidence-grounded: quotes relevant passages
         │   │                       # - Batch processing with 50 max concurrency
         │   │                       # - Graceful degradation: failed extractions return null
@@ -148,7 +148,7 @@ app/api/chat/
         │   └── types.ts            # SonnetExtractionInput/Output
         │
         └── finalSynthesis/         # Phase 6: Report generation
-            ├── agent.ts            # Sonnet → final Markdown report
+            ├── agent.ts            # Opus → final Markdown report
             │                       # - Heterogeneous input: extracted docs (deep) + context-only docs (breadth)
             │                       # - Disciplined inline citations [Title](URL)
             ├── prompt.ts           # Synthesis policy; output format; citation requirements
@@ -208,9 +208,9 @@ app/api/export-pdf/             # PDF Export API Endpoint
 
 Models by phase:
 - **Query Generation**: claude-sonnet-4-5-20250929
-- **Opus Assessment**: claude-opus-4-5-20251101
-- **Haiku Extraction**: claude-haiku-4-5-20251001
-- **Final Synthesis**: claude-sonnet-4-5-20250929
+- **Assessment**: claude-opus-4-6
+- **Extraction**: gemini-3-flash-preview
+- **Final Synthesis**: claude-opus-4-6
 
 Notes:
 - All LLM phases wrapped with timeout + retry (withRetry): per-phase timeouts, exponential backoff, error classification.

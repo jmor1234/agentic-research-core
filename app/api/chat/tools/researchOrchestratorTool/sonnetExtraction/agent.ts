@@ -1,5 +1,5 @@
 import { generateObject } from 'ai';
-import { anthropic } from '@ai-sdk/anthropic';
+import { google } from '@ai-sdk/google';
 import { getLogger } from '@/app/api/chat/lib/traceLogger';
 import { withRetry } from '@/app/api/chat/lib/llmRetry';
 import { getPhaseTimeoutMs } from '@/app/api/chat/lib/retryConfig';
@@ -48,7 +48,7 @@ async function extractDocumentInternal(
     const { object: result, usage } = await withRetry(
       (signal) =>
         generateObject({
-          model: anthropic('claude-haiku-4-5-20251001'),
+          model: google('gemini-3-flash-preview'),
           schema: extractionOutputSchema,
           prompt: getSonnetExtractionPrompt(input),
           abortSignal: signal,

@@ -7,7 +7,7 @@ import { withRetry } from '@/app/api/chat/lib/llmRetry';
 import { getPhaseTimeoutMs } from '@/app/api/chat/lib/retryConfig';
 
 const TOOL_NAME = 'finalSynthesisAgent';
-const LLM_MODEL_NAME = 'claude-sonnet-4-5-20250929';
+const LLM_MODEL_NAME = 'claude-opus-4-6';
 
 /**
  * Final Synthesis Agent.
