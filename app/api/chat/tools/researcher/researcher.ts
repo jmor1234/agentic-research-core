@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { tool } from "@ai-sdk/provider-utils";
+import { tool } from "ai";
 import { getLogger } from "@/app/api/chat/lib/traceLogger";
 import { orchestrateResearchExecution, ResearchExecutionResult } from "@/app/api/chat/tools/researchOrchestratorTool/researchOrchestrator";
 import { EXA_CATEGORIES } from "@/app/api/chat/tools/researchOrchestratorTool/constants";
