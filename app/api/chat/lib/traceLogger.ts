@@ -280,6 +280,8 @@ export class TraceLogger {
     }
 
     // Emit individual objective progress
+    private objectiveStartTimes: Map<string, number> = new Map();
+
     emitObjectiveProgress(objectiveId: string, data: {
         objective: string;
         status: 'pending' | 'active' | 'complete' | 'failed';
@@ -293,17 +295,24 @@ export class TraceLogger {
         error?: string;
     }): void {
         if (!this.streamWriter) return;
+        const now = Date.now();
+        if (!this.objectiveStartTimes.has(objectiveId)) {
+            this.objectiveStartTimes.set(objectiveId, now);
+        }
         this.streamWriter.write({
             type: 'data-research-objective',
             id: objectiveId,
             data: {
                 ...data,
-                startTime: Date.now(),
+                startTime: this.objectiveStartTimes.get(objectiveId),
+                ...(data.status === 'complete' || data.status === 'failed' ? { endTime: now } : {}),
             },
         });
     }
 
     // Emit phase progress
+    private phaseStartTimes: Map<string, number> = new Map();
+
     emitPhaseProgress(phaseId: string, data: {
         objective: string;
         phase: string;
@@ -317,12 +326,17 @@ export class TraceLogger {
         };
     }): void {
         if (!this.streamWriter) return;
+        const now = Date.now();
+        if (!this.phaseStartTimes.has(phaseId)) {
+            this.phaseStartTimes.set(phaseId, now);
+        }
         this.streamWriter.write({
             type: 'data-research-phase',
             id: phaseId,
             data: {
                 ...data,
-                startTime: Date.now(),
+                startTime: this.phaseStartTimes.get(phaseId),
+                ...(data.status === 'complete' || data.status === 'error' ? { endTime: now } : {}),
             },
         });
     }
