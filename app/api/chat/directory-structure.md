@@ -116,8 +116,7 @@ app/api/chat/
         │   ├── config.ts           # Exa search configuration (visible in visualizer):
         │   │                       # - EXA_DEEP_SEARCH_OPTIONS: type='deep', numResults=10, context=true, text=false
         │   │                       # - EXA_RATE_LIMIT: 80ms interval (~12.5 QPS)
-        │   ├── types.ts            # ExaDeepSearchConfig, ExaDeepSearchHit, ExaDeepSearchResponse
-        │   └── constants.ts        # defaultExaSearchOptions, concurrency constants
+        │   └── types.ts            # ExaDeepSearchConfig, ExaDeepSearchHit, ExaDeepSearchResponse
         │
         ├── researchStrategy/
         │   └── schema.ts           # ResearchPlan schema (focusedObjective, focusAreas, keyEntities, etc.)
@@ -189,7 +188,7 @@ app/api/export-pdf/             # PDF Export API Endpoint
 ## Execution flow (high level)
 
 1) Client → POST /api/chat/route.ts (UIMessage parts) → createUIMessageStream wrapper → streamText
-2) Route applies three-tier caching: tools (cached 1h) + system (stable cached, dynamic fresh) + conversation history (cached 5m)
+2) Route applies three-tier caching: tools (cached 5m) + system (stable cached, dynamic fresh) + conversation history (cached 5m)
 3) **RequestContext (logger + threadId) injected via AsyncLocalStorage**
 4) Primary agent "briefs the researcher" with focused objectives; tools access logger and threadId from context
 5) **Tools emit real-time progress via logger's stream writer → data parts stream to frontend**
