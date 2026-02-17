@@ -1,3 +1,5 @@
+// app/api/chat/tools/researchOrchestratorTool/queryGeneration/types.ts
+
 export interface QueryGenerationPromptInput {
   focusedObjective: string;
   focusAreas: string[];

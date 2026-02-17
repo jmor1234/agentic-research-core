@@ -1,3 +1,5 @@
+// app/api/chat/tools/researchOrchestratorTool/queryGeneration/agent.ts
+
 import { generateObject } from 'ai';
 import { anthropic } from '@ai-sdk/anthropic';
 import { getLogger } from '@/app/api/chat/lib/traceLogger';

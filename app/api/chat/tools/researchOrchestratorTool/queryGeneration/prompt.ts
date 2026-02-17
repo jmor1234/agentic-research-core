@@ -1,3 +1,5 @@
+// app/api/chat/tools/researchOrchestratorTool/queryGeneration/prompt.ts
+
 import { QueryGenerationPromptInput } from './types';
 
 /**

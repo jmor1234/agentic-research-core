@@ -1,3 +1,5 @@
+// app/api/chat/tools/thinkTool/think-tool.ts
+
 import { z } from "zod";
 import { tool } from "ai";
 import { getLogger } from "@/app/api/chat/lib/traceLogger";
