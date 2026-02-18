@@ -1,3 +1,6 @@
+// app/api/chat/tools/researchOrchestratorTool/finalSynthesis/prompt.ts
+
+
 import type { FinalSynthesisAgentInput, SynthesisDocument } from './types';
 
 /**
