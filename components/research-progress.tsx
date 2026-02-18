@@ -165,7 +165,7 @@ export function ResearchProgress({ state, className }: ResearchProgressProps) {
                 </div>
                 <TaskTrigger
                   title={objective.objective}
-                  className="cursor-pointer rounded-md transition-all duration-200 hover:bg-accent/60 dark:hover:bg-accent/40 hover:ring-1 hover:ring-border/70 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 data-[state=closed]:px-3 data-[state=closed]:py-2.5 data-[state=open]:px-2.5 data-[state=open]:py-2 data-[state=open]:bg-accent/30 data-[state=open]:ring-1 data-[state=open]:ring-border/70 data-[state=open]:shadow-md"
+                  className="cursor-pointer rounded-md transition-[background-color,box-shadow,padding] duration-200 hover:bg-accent/60 dark:hover:bg-accent/40 hover:ring-1 hover:ring-border/70 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 data-[state=closed]:px-3 data-[state=closed]:py-2.5 data-[state=open]:px-2.5 data-[state=open]:py-2 data-[state=open]:bg-accent/30 data-[state=open]:ring-1 data-[state=open]:ring-border/70 data-[state=open]:shadow-md"
                 >
                   <div className="flex w-full items-center justify-between gap-3">
                     <div className="min-w-0">
@@ -222,7 +222,7 @@ export function ResearchProgress({ state, className }: ResearchProgressProps) {
                         type="button"
                         aria-pressed={!showDetailsMap[objectiveId]}
                         className={cn(
-                          "text-xs rounded-md px-3 py-1 transition-all",
+                          "text-xs rounded-md px-3 py-1 transition-[background-color,color,box-shadow]",
                           !showDetailsMap[objectiveId]
                             ? "bg-background text-foreground shadow-sm"
                             : "text-muted-foreground hover:text-foreground"
@@ -235,7 +235,7 @@ export function ResearchProgress({ state, className }: ResearchProgressProps) {
                         type="button"
                         aria-pressed={!!showDetailsMap[objectiveId]}
                         className={cn(
-                          "text-xs rounded-md px-3 py-1 transition-all",
+                          "text-xs rounded-md px-3 py-1 transition-[background-color,color,box-shadow]",
                           showDetailsMap[objectiveId]
                             ? "bg-background text-foreground shadow-sm"
                             : "text-muted-foreground hover:text-foreground"

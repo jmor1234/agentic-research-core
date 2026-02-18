@@ -36,6 +36,11 @@ import { Sources, SourcesTrigger, SourcesContent, SourceList } from "@/component
 import { ToolStatus } from "@/components/ai-elements/tool-status";
 import { ErrorBanner } from "@/components/error-banner";
 
+// Rough token estimate: ~4 characters per token
+function estimateTokens(text: string): number {
+  return Math.ceil(text.length / 4);
+}
+
 function useMessageVisibility(messages: UIMessage[]) {
   const [showPreviousMessages, setShowPreviousMessages] = useState(false);
 
@@ -103,12 +108,6 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
   const planningExitRef = useRef<number | null>(null);
   const planningRemoveRef = useRef<number | null>(null);
   const planningShowDelayRef = useRef<number | null>(null);
-
-  // Simple token estimation
-  const estimateTokens = (text: string): number => {
-    // Rough estimate: ~4 characters per token
-    return Math.ceil(text.length / 4);
-  };
 
   // Compute when to show planning: streaming but no explicit tool status or progress UIs
 
@@ -530,6 +529,24 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
     prevStatusRef.current = status;
   }, [status, messages, threadId]);
 
+  // Deduplicated sources across all objectives (for Sources drawer on last assistant message)
+  const uniqueSources = useMemo(() => {
+    const src = researchState.sourcesByObjective || {};
+    const all: { url: string; title?: string; domain?: string }[] = [];
+    for (const k of Object.keys(src)) {
+      all.push(...(src[k]?.items || []));
+    }
+    const seen = new Set<string>();
+    const out: typeof all = [];
+    for (const s of all) {
+      const key = canonicalizeUrlForDedupe(s.url || '');
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push(s);
+    }
+    return out;
+  }, [researchState.sourcesByObjective]);
+
   const emptyState = (messages as UIMessage[]).length === 0;
 
   return (
@@ -592,25 +609,6 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
                           .slice()
                           .reverse()
                           .find((m) => m.role === 'assistant')?.id === message.id);
-                      const aggregatedSources = (() => {
-                        const all: { url: string; title?: string; domain?: string }[] = [];
-                        const src = researchState.sourcesByObjective || {};
-                        for (const k of Object.keys(src)) {
-                          all.push(...(src[k]?.items || []));
-                        }
-                        return all;
-                      })();
-                      const uniqueSources = (() => {
-                        const seen = new Set<string>();
-                        const out: { url: string; title?: string; domain?: string }[] = [];
-                        for (const s of aggregatedSources) {
-                          const key = canonicalizeUrlForDedupe(s.url || '');
-                          if (!key || seen.has(key)) continue;
-                          seen.add(key);
-                          out.push(s);
-                        }
-                        return out;
-                      })();
                       if (isLastAssistant && uniqueSources.length > 0) {
                         return (
                           <>
@@ -694,7 +692,7 @@ export function ThreadChat({ threadId, initialMessages }: { threadId: string; in
         <div className="mx-auto w-full max-w-3xl px-3 pb-2">
           <div className={`
             relative overflow-hidden rounded-lg border backdrop-blur-sm
-            transition-all duration-200
+            transition-[background-color,border-color] duration-200
             ${
               effectiveContextWarning.level === 'critical'
                 ? 'bg-red-50/80 border-red-200 dark:bg-red-950/40 dark:border-red-900/50'

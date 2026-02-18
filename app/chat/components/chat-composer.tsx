@@ -95,7 +95,7 @@ export function ChatComposer({ onSubmit, status, onStop, disabled, variant = "de
             <div className="px-4 pt-2">
               <PromptInputTextarea
                 className="min-h-0 max-h-[40svh] resize-none border-0 bg-transparent p-0 text-base placeholder:text-muted-foreground/70 focus-visible:ring-0 md:text-base"
-                placeholder="Ask anything"
+                placeholder="Ask anything\u2026"
                 rows={1}
                 data-status={status}
               />

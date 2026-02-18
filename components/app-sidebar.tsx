@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, usePathname, useParams } from "next/navigation";
+import Link from "next/link";
 import { Plus, MessageSquare, MoreHorizontal } from "lucide-react";
 
 import {
@@ -162,10 +163,10 @@ export function AppSidebar() {
                           isActive={activeId === t.id}
                           tooltip={t.title}
                         >
-                          <a onClick={() => router.push(`/chat/${t.id}`)}>
+                          <Link href={`/chat/${t.id}`}>
                             <MessageSquare />
                             <span>{t.title || t.id}</span>
-                          </a>
+                          </Link>
                         </SidebarMenuButton>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>

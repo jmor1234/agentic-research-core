@@ -11,6 +11,12 @@ export function cn(...inputs: ClassValue[]) {
 // - Drop fragments and common tracking params
 // - Collapse duplicate slashes
 // - Trim trailing slash (except root)
+const TRACKING_PARAMS = new Set([
+  'utm_source','utm_medium','utm_campaign','utm_term','utm_content',
+  'gclid','fbclid','ref','ref_src','mc_eid','xtor'
+])
+const DUPLICATE_SLASHES = /\/+/g
+
 export function canonicalizeUrlForDedupe(rawUrl: string): string {
   try {
     const u = new URL(rawUrl)
@@ -19,15 +25,11 @@ export function canonicalizeUrlForDedupe(rawUrl: string): string {
       u.port = ''
     }
     u.hash = ''
-    const trackingParams = new Set([
-      'utm_source','utm_medium','utm_campaign','utm_term','utm_content',
-      'gclid','fbclid','ref','ref_src','mc_eid','xtor'
-    ])
     const params = u.searchParams
     for (const p of Array.from(params.keys())) {
-      if (trackingParams.has(p)) params.delete(p)
+      if (TRACKING_PARAMS.has(p)) params.delete(p)
     }
-    u.pathname = u.pathname.replace(/\/+/, '/')
+    u.pathname = u.pathname.replace(DUPLICATE_SLASHES, '/')
     if (u.pathname.length > 1 && u.pathname.endsWith('/')) {
       u.pathname = u.pathname.slice(0, -1)
     }

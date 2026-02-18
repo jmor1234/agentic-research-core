@@ -112,6 +112,8 @@ app/
                                 # - shimmer animation for progress bars
                                 # - animation delays for staggered effects
                                 # - **layout tokens**: --container-max-w, --composer-offset
+                                # - color-scheme: light/dark for native control theming
+                                # - prefers-reduced-motion: disables infinite animations
 
 hooks/
 └── use-mobile.ts               # Mobile detection helpers for responsive behaviors

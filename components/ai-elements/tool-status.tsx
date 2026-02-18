@@ -26,6 +26,7 @@ export const ToolStatus = ({ action, exiting = false, variant = "spinner", class
         "mx-auto w-full max-w-[760px] px-4 md:px-6",
         className
       )}
+      aria-live="polite"
     >
       <div
         className={cn(

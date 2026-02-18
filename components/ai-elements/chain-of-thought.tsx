@@ -148,7 +148,7 @@ export const ChainOfThoughtStep = memo(
     return (
       <div
         className={cn(
-          "flex gap-2 text-sm rounded-md transition-all duration-200",
+          "flex gap-2 text-sm rounded-md",
           statusStyles[status].text,
           statusStyles[status].container,
           status !== "pending" && "p-2",
